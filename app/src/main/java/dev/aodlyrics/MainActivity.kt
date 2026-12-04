@@ -1,0 +1,623 @@
+package dev.aodlyrics
+
+import android.Manifest
+import android.app.Activity
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+
+    private companion object {
+        val BG = Color.parseColor("#0E0E12")
+        val CARD = Color.parseColor("#1A1A22")
+        val ACCENT = Color.parseColor("#8AB4FF")
+        val TEXT = Color.parseColor("#EDEDF2")
+        val DIM = Color.parseColor("#8A8A99")
+        val FAINT = Color.parseColor("#55555F")
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    private lateinit var lyricsPage: LinearLayout
+    private lateinit var settingsPage: ScrollView
+    private lateinit var tabLyrics: TextView
+    private lateinit var tabSettings: TextView
+
+    // Lyrics page
+    private lateinit var songTitle: TextView
+    private lateinit var songArtist: TextView
+    private lateinit var statusText: TextView
+    private lateinit var positionText: TextView
+    private lateinit var offsetText: TextView
+    private lateinit var coverView: ImageView
+    private lateinit var progressBar: ProgressBar
+    private var userScrolledAt = 0L
+    private val modeButtons = mutableMapOf<String, RadioButton>()
+    private lateinit var lyricsScroll: ScrollView
+    private lateinit var lyricsBox: LinearLayout
+    private var renderedLyrics: Lyrics? = null
+    private var lineViews: List<TextView> = emptyList()
+    private var highlighted = -1
+
+    // Settings page
+    private lateinit var setupText: TextView
+
+    private val stateListener: () -> Unit = { renderState() }
+    private val ticker = object : Runnable {
+        override fun run() {
+            updatePosition()
+            updateSetup()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Prefs.init(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+        }
+        // Android 15 draws apps edge-to-edge: keep content clear of the status/nav bars.
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val b = insets.getInsets(WindowInsets.Type.systemBars())
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            insets
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(8))
+        }
+        header.addView(TextView(this).apply {
+            text = "AOD Lyrics"
+            textSize = 22f
+            setTextColor(TEXT)
+            typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        tabLyrics = tab("Lyrics") { showTab(lyrics = true) }
+        tabSettings = tab("Settings") { showTab(lyrics = false) }
+        header.addView(tabLyrics)
+        header.addView(tabSettings)
+        root.addView(header)
+
+        lyricsPage = buildLyricsPage()
+        settingsPage = buildSettingsPage()
+        root.addView(lyricsPage, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(settingsPage, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+
+        showTab(lyrics = hasNotificationAccess())
+        applyDebugExtras(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyDebugExtras(intent)
+    }
+
+    /**
+     * Lets the laptop change settings over USB, e.g.
+     *   adb shell am start -n dev.aodlyrics/.MainActivity --es set_mode fake_aod
+     */
+    private fun applyDebugExtras(i: Intent?) {
+        i?.getStringExtra("custom_action")?.let { action ->
+            LyricsListenerService.engine?.controller?.transportControls?.sendCustomAction(action, null)
+            android.util.Log.i("AodLyrics", "Sent custom action $action")
+            i?.removeExtra("custom_action")
+        }
+        if (i?.getBooleanExtra("repeat_one", false) == true) {
+            LyricsListenerService.engine?.setRepeatOne()
+            i?.removeExtra("repeat_one")
+        }
+        if (i?.getBooleanExtra("play", false) == true) {
+            LyricsListenerService.engine?.controller?.transportControls?.play()
+            i?.removeExtra("play")
+        }
+        val mode = i?.getStringExtra("set_mode") ?: return
+        if (mode in listOf(Prefs.MODE_NOTIFICATION, Prefs.MODE_MEDIA, Prefs.MODE_FAKE_AOD)) {
+            Prefs.displayMode = mode
+            LyricsListenerService.engine?.onSettingsChanged()
+            android.util.Log.i("AodLyrics", "Display mode set to $mode")
+            toast("Lock screen mode: $mode")
+        }
+        i.removeExtra("set_mode")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        LyricsState.addListener(stateListener)
+        renderState()
+        modeButtons[Prefs.displayMode]?.isChecked = true
+        handler.post(ticker)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        LyricsState.removeListener(stateListener)
+        handler.removeCallbacks(ticker)
+    }
+
+    // ---- Lyrics page -------------------------------------------------------------------------
+
+    private fun buildLyricsPage(): LinearLayout {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), 0)
+        }
+
+        val card = card()
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        coverView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(Color.parseColor("#2A2A36"), 12)
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+            setImageResource(R.drawable.ic_note)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            imageTintList = android.content.res.ColorStateList.valueOf(FAINT)
+        }
+        top.addView(coverView, LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(14) })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        songTitle = label("", 18f, TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        songArtist = label("", 14f, DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        texts.addView(songTitle); texts.addView(songArtist)
+        top.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(top)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#2A2A36"))
+        }
+        card.addView(progressBar, LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(12) })
+        val statusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+        statusText = label("", 12f, ACCENT).apply { maxLines = 2 }
+        positionText = label("", 12f, DIM)
+        statusRow.addView(statusText, LinearLayout.LayoutParams(0, -2, 1f))
+        statusRow.addView(positionText)
+        card.addView(statusRow)
+        page.addView(card)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        offsetText = label("", 12f, DIM)
+        row.addView(offsetText, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(smallButton("Earlier") { LyricsListenerService.engine?.nudgeOffset(500) })
+        row.addView(smallButton("Reset") { LyricsListenerService.engine?.nudgeOffset(0) })
+        row.addView(smallButton("Later") { LyricsListenerService.engine?.nudgeOffset(-500) })
+        row.addView(smallButton("Search again") { LyricsListenerService.engine?.searchAgain() })
+        page.addView(row)
+
+        lyricsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(200))
+        }
+        lyricsScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(48))
+            addView(lyricsBox)
+            // Don't fight the user: pause auto-scroll for a few seconds after they scroll.
+            setOnTouchListener { _, _ -> userScrolledAt = android.os.SystemClock.uptimeMillis(); false }
+        }
+        page.addView(lyricsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return page
+    }
+
+    private fun renderState() {
+        val np = LyricsState.nowPlaying
+        val engine = LyricsListenerService.engine
+        songTitle.text = np?.title ?: "Nothing playing"
+        songArtist.text = when {
+            np != null -> np.artist
+            !hasNotificationAccess() -> "Turn on notification access in Settings"
+            engine == null -> "Lyrics service is starting… (see Settings if this stays)"
+            else -> "Play a song in YouTube Music"
+        }
+        statusText.text = if (np != null) LyricsState.status else ""
+        offsetText.text = if (np != null) "Lyrics timing  %+.1f s".format(Prefs.offsetFor(np.songId) / 1000.0) else ""
+        val art = LyricsState.art
+        if (coverView.tag !== art) {
+            coverView.tag = art
+            if (art != null) {
+                coverView.imageTintList = null
+                coverView.setPadding(0, 0, 0, 0)
+                coverView.setImageBitmap(art)
+            } else {
+                coverView.setImageResource(R.drawable.ic_note)
+                coverView.setPadding(dp(14), dp(14), dp(14), dp(14))
+                coverView.imageTintList = android.content.res.ColorStateList.valueOf(FAINT)
+            }
+        }
+        progressBar.progressTintList = android.content.res.ColorStateList.valueOf(LyricsState.accent)
+
+        val lyrics = LyricsState.lyrics
+        if (lyrics !== renderedLyrics) rebuildLyrics(lyrics)
+        highlight(LyricsState.index)
+        updatePosition()
+    }
+
+    private fun rebuildLyrics(lyrics: Lyrics?) {
+        renderedLyrics = lyrics
+        lyricsBox.removeAllViews()
+        lineViews = emptyList()
+        highlighted = -1
+        if (lyrics == null) {
+            if (LyricsState.nowPlaying == null) {
+                lyricsBox.addView(label("Play a song in YouTube Music and its lyrics will appear here.\n\nThen lock your phone to see them on the lock screen.", 16f, DIM).apply {
+                    setPadding(dp(4), dp(24), dp(4), 0)
+                })
+            }
+            return
+        }
+        if (!lyrics.isSynced) {
+            lyricsBox.addView(label(lyrics.plain.orEmpty(), 17f, DIM))
+            return
+        }
+        lineViews = lyrics.synced.map { line ->
+            label(line.text.ifBlank { "♪" }, 20f, FAINT).apply {
+                setPadding(0, dp(7), 0, dp(7))
+                setOnClickListener { LyricsListenerService.engine?.seekToLine(line.timeMs) }
+            }.also { lyricsBox.addView(it) }
+        }
+        lyricsScroll.scrollTo(0, 0)
+    }
+
+    private fun highlight(i: Int) {
+        if (i == highlighted) return
+        lineViews.getOrNull(highlighted)?.apply {
+            setTextColor(FAINT)
+            typeface = Typeface.DEFAULT
+        }
+        lineViews.getOrNull(i)?.let { v ->
+            v.setTextColor(TEXT)
+            v.typeface = Typeface.DEFAULT_BOLD
+            if (android.os.SystemClock.uptimeMillis() - userScrolledAt > 4000) {
+                lyricsScroll.post {
+                    lyricsScroll.smoothScrollTo(0, (v.top - lyricsScroll.height / 3).coerceAtLeast(0))
+                }
+            }
+        }
+        highlighted = i
+    }
+
+    private fun updatePosition() {
+        val np = LyricsState.nowPlaying
+        val engine = LyricsListenerService.engine
+        if (np != null && engine != null) {
+            val pos = engine.positionMs()
+            positionText.text = (if (LyricsState.isPlaying) "" else "Paused  ·  ") + "${fmt(pos)} / ${fmt(np.durationMs)}"
+            progressBar.progress = if (np.durationMs > 0) (pos * 1000 / np.durationMs).toInt() else 0
+        } else {
+            positionText.text = ""
+            progressBar.progress = 0
+        }
+    }
+
+    // ---- Settings page -----------------------------------------------------------------------
+
+    private fun buildSettingsPage(): ScrollView {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(40))
+        }
+
+        col.addView(section("Setup"))
+        val setup = card()
+        setupText = label("", 14f, TEXT).apply { setLineSpacing(dp(4).toFloat(), 1f) }
+        setup.addView(setupText)
+        setup.addView(button("Allow notifications") { askNotificationPermission() })
+        setup.addView(button("Allow notification access") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        })
+        setup.addView(button("Don't optimise battery") { askIgnoreBatteryOptimisation() })
+        setup.addView(button("Allow full-screen alerts (Fake AOD only)") { openFullScreenSetting() })
+        setup.addView(button("App info (turn on Auto launch on Oppo)") { openAppSettings() })
+        setup.addView(label(
+            "Oppo/ColorOS closes background apps aggressively. Also lock AOD Lyrics in Recents " +
+                "(open Recents, long-press its card or pull it down, tap Lock).", 12f, DIM
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        col.addView(setup)
+
+        col.addView(section("Show lyrics on the lock screen as"))
+        val modes = card()
+        val group = RadioGroup(this)
+        val options = listOf(
+            Triple(Prefs.MODE_NOTIFICATION, "Notification",
+                "Lowest battery. Line appears as a silent notification. Shows on AOD only if ColorOS shows notification text there."),
+            Triple(Prefs.MODE_MEDIA, "Media player card",
+                "The line becomes the 'song title' of a second player card. Might replace YouTube Music's card on AOD."),
+            Triple(Prefs.MODE_FAKE_AOD, "Fake AOD",
+                "Black, dim lyrics page when the screen turns off. Works on any phone but keeps the screen awake (more battery)."),
+        )
+        options.forEachIndexed { i, (mode, name, desc) ->
+            group.addView(RadioButton(this).also { modeButtons[mode] = it }.apply {
+                id = 1000 + i
+                text = name
+                textSize = 16f
+                setTextColor(TEXT)
+                buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+                isChecked = Prefs.displayMode == mode
+                setOnClickListener {
+                    Prefs.displayMode = mode
+                    LyricsListenerService.engine?.onSettingsChanged()
+                    if (mode == Prefs.MODE_FAKE_AOD && !canUseFullScreen()) {
+                        toast("Also tap \"Allow full-screen alerts\" in Setup")
+                    }
+                }
+            })
+            group.addView(label(desc, 12f, DIM).apply { setPadding(dp(32), 0, 0, dp(10)) })
+        }
+        modes.addView(group)
+        col.addView(modes)
+
+        col.addView(section("Options"))
+        val opts = card()
+        opts.addView(switch("Only follow YouTube Music", Prefs.onlyYouTubeMusic) {
+            Prefs.onlyYouTubeMusic = it
+            LyricsListenerService.engine?.onSettingsChanged()
+        })
+        opts.addView(switch("Show the next line too", Prefs.showNextLine) {
+            Prefs.showNextLine = it
+            LyricsListenerService.engine?.onSettingsChanged()
+        })
+        opts.addView(switch("Try YouTube Music's own lyrics when LRCLIB has none (experimental, unofficial)", Prefs.ytFallback) {
+            Prefs.ytFallback = it
+        })
+        opts.addView(switch("Full effects on the lock-screen lyrics (moving glow, spinning cover). Uses more battery.", Prefs.aodAnimations) {
+            Prefs.aodAnimations = it
+        })
+        opts.addView(label("Note on the lock-screen lyrics page", 14f, TEXT).apply { setPadding(0, dp(12), 0, dp(4)) })
+        opts.addView(EditText(this).apply {
+            setText(Prefs.aodNote)
+            hint = "e.g. your name or a quote"
+            setTextColor(TEXT)
+            setHintTextColor(FAINT)
+            textSize = 15f
+            setSingleLine(true)
+            background = rounded(Color.parseColor("#2A2A36"), 12)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { Prefs.aodNote = s?.toString().orEmpty().trim() }
+            })
+        })
+        val sizeLabel = label("Lyrics text size: ${Prefs.aodTextSize}", 14f, TEXT).apply { setPadding(0, dp(12), 0, 0) }
+        opts.addView(sizeLabel)
+        opts.addView(SeekBar(this).apply {
+            max = 22
+            progress = Prefs.aodTextSize - 18
+            progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            thumbTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    Prefs.aodTextSize = 18 + p
+                    sizeLabel.text = "Lyrics text size: ${Prefs.aodTextSize}"
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        })
+        opts.addView(button("Preview the lock-screen lyrics") {
+            if (LyricsState.nowPlaying == null) toast("Play a song in YouTube Music first")
+            else startActivity(Intent(this, FakeAodActivity::class.java))
+        })
+        col.addView(opts)
+
+        col.addView(section("Saved lyrics"))
+        val storage = card()
+        storage.addView(button("Delete all saved lyrics") {
+            LyricsRepository.clearCache(this)
+            toast("Saved lyrics deleted")
+        })
+        storage.addView(label(
+            "Lyrics come from LRCLIB (lrclib.net), a free community database, and are saved on this " +
+                "phone after the first play. For personal use only.", 12f, DIM
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        col.addView(storage)
+
+        val version = runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            "${info.versionName} (${info.longVersionCode})"
+        }.getOrDefault("?")
+        col.addView(label("AOD Lyrics $version", 12f, FAINT).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(20), 0, 0)
+        })
+
+        return ScrollView(this).apply { addView(col) }
+    }
+
+    private fun updateSetup() {
+        if (!::setupText.isInitialized) return
+        fun mark(ok: Boolean) = if (ok) "✅" else "❌"
+        setupText.text = listOf(
+            "${mark(hasNotificationPermission())}  Notifications",
+            "${mark(hasNotificationAccess())}  Notification access",
+            "${mark(LyricsListenerService.engine != null)}  Lyrics service running",
+            "${mark(isIgnoringBatteryOptimisation())}  Battery not optimised",
+            "${mark(canUseFullScreen())}  Full-screen alerts (Fake AOD only)",
+        ).joinToString("\n")
+    }
+
+    // ---- Permissions -------------------------------------------------------------------------
+
+    private fun hasNotificationPermission() = Build.VERSION.SDK_INT < 33 ||
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasNotificationAccess() = getSystemService(NotificationManager::class.java)
+        .isNotificationListenerAccessGranted(ComponentName(this, LyricsListenerService::class.java))
+
+    private fun canUseFullScreen() =
+        Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+    private fun isIgnoringBatteryOptimisation() =
+        getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        } else {
+            openAppSettings()
+        }
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun askIgnoreBatteryOptimisation() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        }.onFailure {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
+    private fun openFullScreenSetting() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+            }.onFailure { openAppSettings() }
+        } else {
+            openAppSettings()
+        }
+    }
+
+    private fun openAppSettings() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    }
+
+    // ---- Small UI helpers --------------------------------------------------------------------
+
+    private fun showTab(lyrics: Boolean) {
+        lyricsPage.visibility = if (lyrics) View.VISIBLE else View.GONE
+        settingsPage.visibility = if (lyrics) View.GONE else View.VISIBLE
+        styleTab(tabLyrics, lyrics)
+        styleTab(tabSettings, !lyrics)
+    }
+
+    private fun tab(text: String, onClick: () -> Unit) = TextView(this).apply {
+        this.text = text
+        textSize = 14f
+        setPadding(dp(14), dp(7), dp(14), dp(7))
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) }
+    }
+
+    private fun styleTab(t: TextView, selected: Boolean) {
+        t.setTextColor(if (selected) BG else DIM)
+        t.background = if (selected) rounded(ACCENT, 50) else null
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(CARD, 18)
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+    }
+
+    private fun section(text: String) = label(text.uppercase(), 12f, ACCENT, bold = true).apply {
+        letterSpacing = 0.08f
+        setPadding(dp(4), dp(18), 0, dp(8))
+    }
+
+    private fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        this.text = text
+        textSize = size
+        setTextColor(color)
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    private fun button(text: String, onClick: () -> Unit) = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        textSize = 14f
+        setTextColor(TEXT)
+        background = rounded(Color.parseColor("#2A2A36"), 12)
+        stateListAnimator = null
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setPadding(dp(14), 0, dp(14), 0)
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) }
+    }
+
+    private fun smallButton(text: String, onClick: () -> Unit) = TextView(this).apply {
+        this.text = text
+        textSize = 12f
+        setTextColor(TEXT)
+        background = rounded(Color.parseColor("#2A2A36"), 50)
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun switch(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
+        this.text = text
+        textSize = 14f
+        setTextColor(TEXT)
+        isChecked = checked
+        thumbTintList = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, DIM)
+        )
+        setPadding(0, dp(8), 0, dp(8))
+        setOnCheckedChangeListener { _, on -> onChange(on) }
+        layoutParams = ViewGroup.LayoutParams(-1, -2)
+    }
+
+    private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radiusDp).toFloat()
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private fun fmt(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return "%d:%02d".format(s / 60, s % 60)
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}

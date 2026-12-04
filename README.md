@@ -1,0 +1,63 @@
+# AOD Lyrics
+
+Synced lyrics for the song playing in **YouTube Music**, shown on a battery-friendly
+lock-screen page that takes over when the screen turns off.
+
+Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 Pro (ColorOS 16 / Android 16)
+
+## Features
+
+- Follows YouTube Music automatically (song, position, pause, seek) through Android's media sessions.
+- Synced lyrics from [LRCLIB](https://lrclib.net), saved on the phone after the first play.
+- Lock-screen lyrics page: clock, date, battery, your note, album cover, previous / current /
+  next line, with the current line filling with colour as it is sung.
+- **Battery saver** by default (~7 redraws/s); optional full effects.
+- Double-tap or swipe up to close; closes on unlock, in a pocket, or when the music stops.
+- Per-song timing nudge, tap a line to jump to it.
+- Also: lyrics as a lock-screen notification or as a media card (for phones whose own AOD shows them).
+
+## How it works
+
+| File | What it does |
+|---|---|
+| `LyricsListenerService.kt` | Notification-listener service Android keeps alive; hosts the engine |
+| `LyricsEngine.kt` | Follows the player, schedules each line change (no polling), opens the lock-screen page |
+| `LyricsRepository.kt` | Lookup order + on-phone cache |
+| `LrclibClient.kt` | LRCLIB search and matching by duration |
+| `YtMusicClient.kt` | Optional, unofficial YouTube Music lyrics (off by default, personal use only) |
+| `TitleCleaner.kt` | Turns "Artist - Song (Official Video) \| Movie" into a clean search |
+| `LrcParser.kt` | Reads `[mm:ss.xx]` synced lyrics |
+| `FakeAodActivity.kt` | The lock-screen lyrics page |
+| `AodViews.kt` | Karaoke fill text view, glow background, album colour picker |
+| `Displays.kt` | Notification and media-card display methods |
+| `MainActivity.kt` | Lyrics and Settings screens |
+| `DebugReceiver.kt` | USB-only test hook (DUMP permission) |
+
+## Build and run (Windows)
+
+1. Connect the phone with USB debugging on.
+2. Double-click **`Build and install.bat`**. The first run downloads Java 17, the Android SDK
+   tools and Gradle (~1 GB) into `%LOCALAPPDATA%\AodLyricsTools`, then builds, installs and opens the app.
+3. On the phone, open **Settings** in the app and tap each Setup button until it shows ✅.
+
+Other scripts: `Record phone log.bat` (app log to `logs\phone-log.txt`),
+`Start background helper.bat` and `Run phone commands.bat` (scripted testing).
+
+With Android Studio instead: File → Open this folder → Run.
+
+## Versions and releases
+
+- The version lives in **`version.properties`** (`VERSION_NAME`, `VERSION_CODE`) and is shown
+  at the bottom of the app's Settings.
+- Every change is listed in **`CHANGELOG.md`**.
+- To release: bump both values, add a changelog entry, commit, then
+  `git tag vX.Y.Z && git push origin main --tags`.
+  GitHub Actions builds the APK and publishes it on the **Releases** page as `AodLyrics-X.Y.Z.apk`.
+- Every push to `main` is built too; the APK is under the workflow run's artifacts.
+
+## Notes
+
+- Lyrics are fetched at runtime and never stored in this repository. They are copyrighted:
+  check licensing before distributing the app.
+- The YouTube Music lyrics fallback uses an unofficial API against YouTube's terms. Remove it
+  before any public release.

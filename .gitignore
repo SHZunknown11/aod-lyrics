@@ -1,0 +1,16 @@
+# Build output
+.gradle/
+.kotlin/
+build/
+*.apk
+*.aab
+
+# Machine-specific
+local.properties
+.idea/
+*.iml
+
+# Test/debug working files (written by the helper scripts)
+logs/
+tools/request.txt
+tools/commands.txt

@@ -1,0 +1,322 @@
+package dev.aodlyrics
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+
+/**
+ * Follows the music player and shows the right lyric line at the right time.
+ *
+ * Battery: nothing polls. We wake up only when the player reports a change
+ * (new song, pause, seek) and once per lyric line, using a timer set for the
+ * exact moment the next line starts.
+ */
+class LyricsEngine(private val ctx: Context, private val component: ComponentName) {
+
+    companion object {
+        const val YT_MUSIC = "com.google.android.apps.youtube.music"
+        const val FULLSCREEN_ID = 12
+        private const val FULLSCREEN_CHANNEL = "aod_launcher"
+        private const val TAG = "AodLyrics"
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val msm = ctx.getSystemService(MediaSessionManager::class.java)
+    private val nm = ctx.getSystemService(NotificationManager::class.java)
+    private val repo = LyricsRepository(ctx)
+    private val notificationDisplay = NotificationDisplay(ctx)
+    private val mediaDisplay = MediaTitleDisplay(ctx) { controller }
+    private var screenReceiver: BroadcastReceiver? = null
+
+    var controller: MediaController? = null
+        private set
+
+    private val sessionsListener =
+        MediaSessionManager.OnActiveSessionsChangedListener { list -> pickController(list) }
+
+    private val callback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) = onMetadata()
+        override fun onPlaybackStateChanged(state: PlaybackState?) = onPlayback()
+        override fun onSessionDestroyed() {
+            setController(null)
+            pickController(activeSessions())
+        }
+    }
+
+    private val tick = Runnable { sync(false) }
+
+    // ---- Lifecycle ---------------------------------------------------------------------
+
+    fun start() {
+        createLyricsChannel(ctx)
+        nm.createNotificationChannel(
+            NotificationChannel(FULLSCREEN_CHANNEL, "Fake AOD launcher", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Opens the lyrics page when the screen turns off (Fake AOD mode)"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
+        )
+        try {
+            msm.addOnActiveSessionsChangedListener(sessionsListener, component, handler)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "No notification access", e)
+            LyricsState.status = "Notification access is off"
+        }
+        pickController(activeSessions())
+        registerScreenOff()
+        Log.i(TAG, "Engine started")
+    }
+
+    fun stop() {
+        runCatching { msm.removeOnActiveSessionsChangedListener(sessionsListener) }
+        setController(null)
+        screenReceiver?.let { runCatching { ctx.unregisterReceiver(it) } }
+        screenReceiver = null
+        notificationDisplay.clear()
+        mediaDisplay.clear()
+        LyricsState.changed()
+        Log.i(TAG, "Engine stopped")
+    }
+
+    // ---- Which player to follow ------------------------------------------------------------
+
+    private fun activeSessions(): List<MediaController> =
+        try { msm.getActiveSessions(component) } catch (e: SecurityException) { emptyList() }
+
+    private fun pickController(list: List<MediaController>?) {
+        val candidates = list.orEmpty().filter {
+            it.packageName != ctx.packageName && (!Prefs.onlyYouTubeMusic || it.packageName == YT_MUSIC)
+        }
+        val best = candidates.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: candidates.firstOrNull { it.sessionToken == controller?.sessionToken }
+            ?: candidates.firstOrNull()
+        if (best?.sessionToken != controller?.sessionToken) setController(best)
+    }
+
+    private fun setController(c: MediaController?) {
+        controller?.unregisterCallback(callback)
+        controller = c
+        c?.registerCallback(callback, handler)
+        Log.i(TAG, "Following: ${c?.packageName ?: "nothing"}")
+        c?.playbackState?.customActions?.forEach { Log.i(TAG, "Player action: ${it.action} = ${it.name}") }
+        onMetadata()
+    }
+
+    // ---- Song changes ----------------------------------------------------------------------
+
+    private fun onMetadata() {
+        val c = controller
+        val md = c?.metadata
+        val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+        if (c == null || md == null || title.isBlank()) {
+            handler.removeCallbacks(tick)
+            LyricsState.nowPlaying = null
+            LyricsState.lyrics = null
+            LyricsState.index = -1
+            LyricsState.isPlaying = false
+            LyricsState.status = if (c == null) "Waiting for music" else "Waiting for song info"
+            LyricsState.art = null
+            LyricsState.accent = DEFAULT_ACCENT
+            refreshDisplays()
+            return
+        }
+        val np = NowPlaying(
+            packageName = c.packageName,
+            title = title,
+            artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                ?: md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
+            album = md.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty(),
+            durationMs = md.getLong(MediaMetadata.METADATA_KEY_DURATION),
+            mediaId = md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
+        )
+
+        val art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        if (art != null && art !== LyricsState.art) {
+            LyricsState.art = art
+            LyricsState.accent = accentFrom(art)
+        }
+
+        val prev = LyricsState.nowPlaying
+        if (prev != null && prev.songId == np.songId) {
+            // Same song; YouTube Music often sends the duration a moment later.
+            val durationArrived = prev.durationMs <= 0 && np.durationMs > 0
+            LyricsState.nowPlaying = np
+            if (durationArrived && LyricsState.lyrics == null) loadLyrics(np, false) else onPlayback()
+            return
+        }
+
+        Log.i(TAG, "New song: '${np.title}' / '${np.artist}' (${np.durationMs} ms) id=${np.mediaId}")
+        if (art == null) { LyricsState.art = null; LyricsState.accent = DEFAULT_ACCENT }
+        LyricsState.nowPlaying = np
+        LyricsState.lyrics = null
+        LyricsState.index = -1
+        LyricsState.status = "Finding lyrics…"
+        onPlayback()
+        loadLyrics(np, false)
+    }
+
+    private fun loadLyrics(np: NowPlaying, force: Boolean) {
+        repo.load(np, force) { lyrics, message ->
+            if (LyricsState.nowPlaying?.songId != np.songId) return@load // song changed meanwhile
+            Log.i(TAG, "Lyrics result: $message (${lyrics?.synced?.size ?: 0} lines)")
+            LyricsState.lyrics = lyrics
+            LyricsState.status = message
+            LyricsState.index = -1
+            sync(true)
+        }
+    }
+
+    fun searchAgain() {
+        val np = LyricsState.nowPlaying ?: return
+        LyricsState.lyrics = null
+        LyricsState.index = -1
+        LyricsState.status = "Searching again…"
+        refreshDisplays()
+        loadLyrics(np, true)
+    }
+
+    // ---- Timing ----------------------------------------------------------------------------
+
+    private fun onPlayback() {
+        LyricsState.isPlaying = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+        sync(true)
+    }
+
+    /** Current song position, worked out from the player's last report (no polling). */
+    fun positionMs(): Long {
+        val st = controller?.playbackState ?: return 0L
+        if (st.state != PlaybackState.STATE_PLAYING) return st.position
+        val elapsed = SystemClock.elapsedRealtime() - st.lastPositionUpdateTime
+        return st.position + (elapsed * st.playbackSpeed).toLong()
+    }
+
+    private fun sync(forceRefresh: Boolean) {
+        handler.removeCallbacks(tick)
+        val np = LyricsState.nowPlaying
+        val lines = LyricsState.lyrics?.synced
+        if (np == null || lines.isNullOrEmpty()) {
+            if (forceRefresh) refreshDisplays()
+            return
+        }
+        val pos = positionMs() + Prefs.offsetFor(np.songId)
+        val idx = lines.indexOfLast { it.timeMs <= pos }
+        val changed = idx != LyricsState.index
+        LyricsState.index = idx
+        if (changed || forceRefresh) refreshDisplays()
+
+        if (!LyricsState.isPlaying) return
+        val next = lines.getOrNull(idx + 1) ?: return
+        val speed = controller?.playbackState?.playbackSpeed?.takeIf { it > 0f } ?: 1f
+        val delay = ((next.timeMs - pos) / speed).toLong().coerceAtLeast(30L)
+        handler.postDelayed(tick, delay + 15L)
+    }
+
+    fun nudgeOffset(deltaMs: Long) {
+        val np = LyricsState.nowPlaying ?: return
+        Prefs.setOffset(np.songId, if (deltaMs == 0L) 0L else Prefs.offsetFor(np.songId) + deltaMs)
+        sync(true)
+    }
+
+    fun seekToLine(timeMs: Long) {
+        val np = LyricsState.nowPlaying ?: return
+        controller?.transportControls?.seekTo((timeMs - Prefs.offsetFor(np.songId)).coerceAtLeast(0L))
+    }
+
+    /** Asks the player to repeat the current song (YouTube Music: off -> all -> one). */
+    fun setRepeatOne(triesLeft: Int = 3) {
+        val c = controller ?: return
+        val loop = c.playbackState?.customActions?.firstOrNull { it.action.contains("loop", true) || it.action.contains("repeat", true) }
+        if (loop == null) { Log.w(TAG, "Player has no repeat action"); return }
+        Log.i(TAG, "Repeat state: ${loop.name}")
+        if (loop.name.toString().contains("one", true) || triesLeft <= 0) return
+        c.transportControls.sendCustomAction(loop.action, null)
+        handler.postDelayed({ setRepeatOne(triesLeft - 1) }, 900)
+    }
+
+    fun onSettingsChanged() {
+        pickController(activeSessions())
+        sync(true)
+    }
+
+    // ---- Output ----------------------------------------------------------------------------
+
+    fun refreshNow() = refreshDisplays()
+
+    private fun refreshDisplays() {
+        if (Prefs.displayMode == Prefs.MODE_FAKE_AOD && FakeAodActivity.isShowing()) {
+            // Nobody can see the notification under our page: skip the work.
+            LyricsState.changed()
+            return
+        }
+        if (Prefs.displayMode == Prefs.MODE_MEDIA) {
+            notificationDisplay.clear()
+            mediaDisplay.update()
+        } else {
+            // Fake AOD mode also keeps the notification, for the normal lock screen.
+            mediaDisplay.clear()
+            notificationDisplay.update()
+        }
+        LyricsState.changed()
+    }
+
+    private fun registerScreenOff() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                // No delay: the sooner our page is up, the less of the phone's own AOD shows.
+                if (intent.action == Intent.ACTION_SCREEN_OFF) maybeLaunchFakeAod()
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= 33) {
+            ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            ctx.registerReceiver(receiver, filter)
+        }
+        screenReceiver = receiver
+    }
+
+    private fun maybeLaunchFakeAod() {
+        if (Prefs.displayMode != Prefs.MODE_FAKE_AOD) return
+        if (!LyricsState.isPlaying || LyricsState.lyrics?.isSynced != true) return
+        // The user pressed power while our page was showing: they want the screen really off.
+        if (FakeAodActivity.wasJustShowing()) return
+
+        val intent = Intent(ctx, FakeAodActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        val pending = PendingIntent.getActivity(
+            ctx, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        // A "full-screen" notification is the only way Android lets us open a page in the background.
+        val n = Notification.Builder(ctx, FULLSCREEN_CHANNEL)
+            .setSmallIcon(R.drawable.ic_note)
+            .setContentTitle(LyricsState.nowPlaying?.title ?: "Lyrics")
+            .setContentText(LyricsState.currentLine.orEmpty())
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setFullScreenIntent(pending, true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setTimeoutAfter(10_000)
+            .build()
+        nm.notify(FULLSCREEN_ID, n)
+        Log.i(TAG, "Fake AOD requested")
+    }
+}

@@ -1,0 +1,46 @@
+# Changelog
+
+All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
+`MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
+
+## [0.3.0] - 2026-12-05
+### Added
+- **Battery saver** for the lock-screen lyrics, on by default: still background glow, no
+  spinning cover, colour fill updated 5×/s, short fade between lines. Measured on an Oppo
+  Reno 12 Pro: ~7 redraws/s instead of ~60 (88% fewer).
+- "Full effects" switch in Settings for the moving glow, spinning cover and smooth fill.
+- App version shown at the bottom of Settings.
+- GitHub Actions: every `v*` tag builds the APK and attaches it to a GitHub Release.
+
+### Changed
+- Lock-screen page asks for the display's lowest refresh rate.
+- The lock-screen notification is not updated while the lyrics page covers it.
+
+## [0.2.0] - 2026-12-05
+### Added
+- Redesigned lock-screen lyrics page: thin clock, date, battery, personal note, round album
+  cover with a ring and glow in the song's colour, previous / current / next line.
+- Karaoke-style fill: the current line fills with colour as it is sung, with a soft edge.
+- Double-tap or swipe up to close; closes on unlock, when pocketed (proximity sensor) and
+  20 s after the music pauses.
+- Main screen: album cover, progress bar; lyrics list no longer jumps back while you scroll.
+- Settings: note, text size, preview button.
+- USB-only debug hook (`dev.aodlyrics.DEBUG`, protected by the DUMP permission) and
+  "repeat one" support for testing.
+
+### Fixed
+- Lyrics notification was hidden on the Android 16 / ColorOS lock screen (low importance
+  counts as silent).
+- Lyrics page appeared ~1 s after the phone's own AOD; it now takes over immediately.
+- Hard edge and glow boxes in the colour fill; colour bleeding between wrapped lines.
+- Album cover ring stretched into an oval.
+
+## [0.1.0] - 2026-12-05
+### Added
+- First working version: follows YouTube Music, finds synced lyrics on LRCLIB (cached on the
+  phone), keeps the current line in time with no polling.
+- Three lock-screen methods: notification, media card, fake AOD.
+- Title cleaning for video-style YouTube titles; per-song timing nudge.
+- Optional, unofficial YouTube Music lyrics fallback (off by default, personal use only).
+
+[0.3.0]: ../../releases/tag/v0.3.0
