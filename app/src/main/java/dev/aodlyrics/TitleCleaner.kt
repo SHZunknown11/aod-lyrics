@@ -8,7 +8,7 @@ package dev.aodlyrics
 object TitleCleaner {
 
     private val bracketJunk = Regex(
-        """\s*[(\[][^)\]]*\b(official|video|audio|lyrics?|lyrical|visuali[sz]er|full song|hd|4k|remaster(ed)?|music video|explicit|from)\b[^)\]]*[)\]]""",
+        """\s*[(\[][^)\]]*(?:\b(?:official|video|audio|lyrics?|lyrical|visuali[sz]er|full song|hd|4k|remaster(?:ed)?|music video|explicit|from)\b|موزیک|ویدیو|ویدئو|متن|رسمی|آهنگ|لایو|اجرای زنده)[^)\]]*[)\]]""",
         RegexOption.IGNORE_CASE
     )
     private val featPart = Regex(
@@ -33,7 +33,8 @@ object TitleCleaner {
         var a = artist.replace(topicSuffix, "").replace(vevoSuffix, "").trim()
 
         t = t.replace(bracketJunk, "")
-        if (t.contains(" | ")) t = t.substringBefore(" | ")
+        // "Googoosh - Parandeh | گوگوش - پرنده": keep the first version of the title.
+        for (sep in listOf(" | ", " ｜ ", " // ")) if (t.contains(sep)) t = t.substringBefore(sep)
 
         dash.find(t)?.let { m ->
             val left = t.substring(0, m.range.first).trim()

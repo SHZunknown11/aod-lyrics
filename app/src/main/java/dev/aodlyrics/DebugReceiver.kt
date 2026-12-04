@@ -21,7 +21,14 @@ class DebugReceiver : BroadcastReceiver() {
         if (intent.getBooleanExtra("pause", false)) engine?.controller?.transportControls?.pause()
         if (intent.hasExtra("seek_ms")) engine?.controller?.transportControls?.seekTo(intent.getLongExtra("seek_ms", 0L))
         if (intent.getBooleanExtra("search_again", false)) engine?.searchAgain()
-        Log.i("AodLyrics", "Debug: engine=${engine != null} mode=${Prefs.displayMode} " +
-            "song=${LyricsState.nowPlaying?.title} playing=${LyricsState.isPlaying} line=${LyricsState.index} status=${LyricsState.status}")
+        val np = LyricsState.nowPlaying
+        val l = LyricsState.lyrics
+        val report = "engine=${engine != null} mode=${Prefs.displayMode} player=${np?.packageName} " +
+            "song='${np?.title}' artist='${np?.artist}' durMs=${np?.durationMs} playing=${LyricsState.isPlaying} " +
+            "line=${LyricsState.index}/${l?.synced?.size ?: 0} source=${l?.source} estimated=${l?.estimated} " +
+            "status='${LyricsState.status}' current='${LyricsState.currentLine}'"
+        Log.i("AodLyrics", "Debug: $report")
+        // "adb shell am broadcast" prints this, so tests can read the app's state directly.
+        resultData = report
     }
 }

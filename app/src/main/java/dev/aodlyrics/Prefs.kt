@@ -39,6 +39,11 @@ object Prefs {
         get() = sp.getInt("aod_text_size", 28)
         set(v) = sp.edit().putInt("aod_text_size", v).apply()
 
+    /** Guess line timing when only plain lyrics exist. */
+    var estimateTiming: Boolean
+        get() = sp.getBoolean("estimate_timing", true)
+        set(v) = sp.edit().putBoolean("estimate_timing", v).apply()
+
     /** Personal text shown on the fake AOD, like the phone's own AOD note. */
     var aodNote: String
         get() = sp.getString("aod_note", "") ?: ""

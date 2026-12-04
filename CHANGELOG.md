@@ -3,6 +3,20 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [0.5.0] - 2026-12-05
+### Added
+- Persian support: Persian lyrics align right and a Persian song mirrors the lyrics page to the right.
+- Better matching for Persian songs: Persian/Arabic letter forms, diacritics, half-spaces and
+  digits are normalised; searches try Persian-script and Latin (Finglish) spellings, title-only
+  searches checked against the song length, and "Artist - Title" track names.
+- Sync lyrics yourself: paste the lyrics, play the song and tap as each line starts. Saved on the
+  phone, never overwritten by "Search again", and optionally shared on LRCLIB.
+- Approximate timing when only plain lyrics exist (labelled on the lock screen; can be turned off).
+
+### Changed
+- Search results must match the title (or the artist and length) before they are used,
+  so a different song with the same length is no longer picked.
+
 ## [0.4.0] - 2026-12-05
 ### Changed
 - Lock-screen page redesigned to be plain: black background, white type, no album cover,
@@ -54,5 +68,6 @@ All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https:/
 - Title cleaning for video-style YouTube titles; per-song timing nudge.
 - Optional, unofficial YouTube Music lyrics fallback (off by default, personal use only).
 
+[0.5.0]: ../../releases/tag/v0.5.0
 [0.4.0]: ../../releases/tag/v0.4.0
 [0.3.0]: ../../releases/tag/v0.3.0

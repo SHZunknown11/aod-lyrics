@@ -12,6 +12,9 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
 - Lock-screen lyrics page: black screen, time and date, a left-aligned lyrics column that glides
   up line by line. Nothing is redrawn between lines.
 - Double-tap or swipe up to close; closes on unlock, in a pocket, or when the music stops.
+- Persian and other right-to-left lyrics, with matching across Persian and Latin spellings.
+- Sync lyrics yourself for songs that have none, and share them on LRCLIB.
+- Approximate timing when only plain lyrics exist.
 - Per-song timing nudge, tap a line to jump to it.
 - Also: lyrics as a lock-screen notification or as a media card (for phones whose own AOD shows them).
 
@@ -24,6 +27,8 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
 | `LyricsRepository.kt` | Lookup order + on-phone cache |
 | `LrclibClient.kt` | LRCLIB search and matching by duration |
 | `YtMusicClient.kt` | Optional, unofficial YouTube Music lyrics (off by default, personal use only) |
+| `TextMatch.kt` | Persian-aware text normalising, Finglish spelling, title similarity |
+| `SyncActivity.kt` | Tap-to-sync screen and LRCLIB sharing |
 | `TitleCleaner.kt` | Turns "Artist - Song (Official Video) \| Movie" into a clean search |
 | `LrcParser.kt` | Reads `[mm:ss.xx]` synced lyrics |
 | `FakeAodActivity.kt` | The lock-screen lyrics page |
@@ -39,6 +44,7 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
    tools and Gradle (~1 GB) into `%LOCALAPPDATA%\AodLyricsTools`, then builds, installs and opens the app.
 3. On the phone, open **Settings** in the app and tap each Setup button until it shows ✅.
 
+`Push to GitHub.bat` publishes the newest commits and version tags with your own git login.
 Other scripts: `Record phone log.bat` (app log to `logs\phone-log.txt`),
 `Start background helper.bat` and `Run phone commands.bat` (scripted testing).
 

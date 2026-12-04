@@ -16,6 +16,12 @@ class LyricsRepository(context: Context) {
         private const val TAG = "AodLyrics"
         private const val RETRY_NOT_FOUND_MS = 24 * 60 * 60 * 1000L
 
+        /** Saves lyrics the user synced by hand; they win over anything found online. */
+        fun saveManual(context: Context, np: NowPlaying, lyrics: Lyrics) {
+            val dir = File(context.filesDir, "lyrics").apply { mkdirs() }
+            File(dir, np.cacheKey + ".json").writeText(lyrics.toJson().put("manual", true).toString())
+        }
+
         fun clearCache(context: Context) {
             File(context.filesDir, "lyrics").listFiles()?.forEach { it.delete() }
         }
@@ -28,13 +34,31 @@ class LyricsRepository(context: Context) {
     /** [callback] runs on the main thread with the lyrics (or null) and a status message. */
     fun load(np: NowPlaying, force: Boolean, callback: (Lyrics?, String) -> Unit) {
         executor.execute {
-            val (lyrics, message) = fetch(np, force)
-            main.post { callback(lyrics, message) }
+            val (found, message) = fetch(np, force)
+            val (lyrics, msg) = withEstimate(found, message, np)
+            main.post { callback(lyrics, msg) }
         }
     }
 
+    /** Plain lyrics only: guess the timing (if allowed) so they can still follow the song. */
+    private fun withEstimate(l: Lyrics?, message: String, np: NowPlaying): Pair<Lyrics?, String> {
+        if (l == null || l.isSynced || !Prefs.estimateTiming) return l to message
+        val plain = l.plain ?: return l to message
+        if (plain == "Instrumental") return l to message
+        val lines = estimateTiming(plain, np.durationMs)
+        if (lines.isEmpty()) return l to message
+        return l.copy(synced = lines, estimated = true) to "Approximate timing (only plain lyrics found). Use Sync to fix it."
+    }
+
+
+
     private fun fetch(np: NowPlaying, force: Boolean): Pair<Lyrics?, String> {
         val file = File(dir, np.cacheKey + ".json")
+        // Lyrics you synced yourself are never thrown away by "Search again"
+        // unless the search finds properly synced lyrics.
+        val manual = runCatching {
+            JSONObject(file.readText()).takeIf { it.optBoolean("manual") }?.let { Lyrics.fromJson(it) }
+        }.getOrNull()
         if (!force && file.exists()) {
             try {
                 val o = JSONObject(file.readText())
@@ -77,6 +101,7 @@ class LyricsRepository(context: Context) {
             }
         }
 
+        if (manual != null && (result == null || !result.isSynced)) return manual to label(manual)
         if (result != null) {
             file.writeText(result.toJson().toString())
             return result to label(result)
@@ -87,6 +112,7 @@ class LyricsRepository(context: Context) {
     }
 
     private fun label(l: Lyrics) =
-        if (l.isSynced) "Synced lyrics from ${l.source}"
+        if (l.source == "You") "Synced by you"
+        else if (l.isSynced) "Synced lyrics from ${l.source}"
         else "Only unsynced lyrics (${l.source}), so they can't follow the song"
 }

@@ -10,6 +10,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="AOD Lyrics"
+        android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
         <activity
@@ -21,6 +22,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".SyncActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Black, dim lyrics page shown over the lock screen ("Fake AOD" mode) -->
         <activity

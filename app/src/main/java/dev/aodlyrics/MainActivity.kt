@@ -228,8 +228,18 @@ class MainActivity : Activity() {
         row.addView(smallButton("Earlier") { LyricsListenerService.engine?.nudgeOffset(500) })
         row.addView(smallButton("Reset") { LyricsListenerService.engine?.nudgeOffset(0) })
         row.addView(smallButton("Later") { LyricsListenerService.engine?.nudgeOffset(-500) })
-        row.addView(smallButton("Search again") { LyricsListenerService.engine?.searchAgain() })
         page.addView(row)
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, 0, 0, dp(6))
+        }
+        row2.addView(smallButton("Search again") { LyricsListenerService.engine?.searchAgain() })
+        row2.addView(smallButton("Sync lyrics yourself") {
+            if (LyricsState.nowPlaying == null) toast("Play a song in YouTube Music first")
+            else startActivity(Intent(this, SyncActivity::class.java))
+        })
+        page.addView(row2)
 
         lyricsBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -294,12 +304,17 @@ class MainActivity : Activity() {
             return
         }
         if (!lyrics.isSynced) {
-            lyricsBox.addView(label(lyrics.plain.orEmpty(), 17f, DIM))
+            lyricsBox.addView(label(lyrics.plain.orEmpty(), 17f, DIM).apply {
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                textAlignment = View.TEXT_ALIGNMENT_TEXT_START
+            })
             return
         }
         lineViews = lyrics.synced.map { line ->
             label(line.text.ifBlank { "♪" }, 20f, FAINT).apply {
                 setPadding(0, dp(7), 0, dp(7))
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                textAlignment = View.TEXT_ALIGNMENT_TEXT_START
                 setOnClickListener { LyricsListenerService.engine?.seekToLine(line.timeMs) }
             }.also { lyricsBox.addView(it) }
         }
@@ -403,6 +418,10 @@ class MainActivity : Activity() {
         opts.addView(switch("Show the next line too", Prefs.showNextLine) {
             Prefs.showNextLine = it
             LyricsListenerService.engine?.onSettingsChanged()
+        })
+        opts.addView(switch("Guess the timing when only plain lyrics are found", Prefs.estimateTiming) {
+            Prefs.estimateTiming = it
+            LyricsListenerService.engine?.reloadCurrent()
         })
         opts.addView(switch("Try YouTube Music's own lyrics when LRCLIB has none (experimental, unofficial)", Prefs.ytFallback) {
             Prefs.ytFallback = it

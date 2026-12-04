@@ -66,6 +66,7 @@ class FakeAodActivity : Activity() {
     private lateinit var sheet: LinearLayout
     private lateinit var songTitle: TextView
     private lateinit var songArtist: TextView
+    private lateinit var estimateNote: TextView
 
     private var rows: List<TextView> = emptyList()
     /** For each lyric line: the row that shows it, or -1 for blank (instrumental) lines. */
@@ -156,6 +157,7 @@ class FakeAodActivity : Activity() {
 
         val clock = TextClock(this).apply {
             format12Hour = "h:mm"
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START // follow the page side, not the script
             format24Hour = "HH:mm"
             textSize = 44f
             typeface = regular
@@ -165,6 +167,7 @@ class FakeAodActivity : Activity() {
         }
         val date = TextClock(this).apply {
             format12Hour = "EEEE, d MMMM"
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START // follow the page side, not the script
             format24Hour = "EEEE, d MMMM"
             textSize = 15f
             typeface = regular
@@ -173,6 +176,7 @@ class FakeAodActivity : Activity() {
         }
         val note = TextView(this).apply {
             text = Prefs.aodNote
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START // follow the page side, not the script
             textSize = 15f
             typeface = regular
             setTextColor(white(0.45f))
@@ -195,6 +199,8 @@ class FakeAodActivity : Activity() {
         }
 
         songTitle = TextView(this).apply {
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = 14f
             typeface = regular
             setTextColor(white(0.55f))
@@ -202,11 +208,23 @@ class FakeAodActivity : Activity() {
             ellipsize = TextUtils.TruncateAt.END
         }
         songArtist = TextView(this).apply {
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             textSize = 14f
             typeface = regular
             setTextColor(white(0.3f))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+        }
+
+        estimateNote = TextView(this).apply {
+            text = "Approximate timing"
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START // follow the page side, not the script
+            textSize = 12f
+            typeface = regular
+            setTextColor(white(0.25f))
+            setPadding(0, dp(6), 0, 0)
+            visibility = View.GONE
         }
 
         content = LinearLayout(this).apply {
@@ -218,6 +236,7 @@ class FakeAodActivity : Activity() {
             addView(viewport, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(36); bottomMargin = dp(24) })
             addView(songTitle)
             addView(songArtist)
+            addView(estimateNote)
         }
 
         val root = FrameLayout(this).apply {
@@ -252,6 +271,7 @@ class FakeAodActivity : Activity() {
         val lyrics = LyricsState.lyrics
         if (lyrics !== shownLyrics) {
             shownLyrics = lyrics
+            estimateNote.visibility = if (lyrics?.estimated == true) View.VISIBLE else View.GONE
             buildSheet(lyrics)
             shownIndex = Int.MIN_VALUE
             viewport.post { place(LyricsState.index, animate = false) }
@@ -266,6 +286,7 @@ class FakeAodActivity : Activity() {
         viewport.scrollTo(0, 0)
         val lines = lyrics?.synced.orEmpty()
         if (lines.isEmpty()) {
+            content.layoutDirection = View.LAYOUT_DIRECTION_LTR
             rows = emptyList()
             rowOfLine = IntArray(0)
             val message = when {
@@ -281,6 +302,9 @@ class FakeAodActivity : Activity() {
         }
         val size = Prefs.aodTextSize.toFloat()
         val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+        // A Persian (right-to-left) song mirrors the whole page: clock, lyrics and song on the right.
+        val rtl = TextMatch.mostlyRtl(lines.map { it.text })
+        content.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val list = ArrayList<TextView>()
         rowOfLine = IntArray(lines.size) { -1 }
         lines.forEachIndexed { i, line ->
@@ -291,8 +315,10 @@ class FakeAodActivity : Activity() {
                 textSize = size
                 typeface = bold
                 setTextColor(Color.WHITE)
-                setLineSpacing(0f, 1.1f)
+                setLineSpacing(0f, if (rtl) 1.25f else 1.1f) // Persian script needs more room
                 setPadding(0, dp(9), 0, dp(9))
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                textAlignment = View.TEXT_ALIGNMENT_TEXT_START
                 alpha = 0f
             }.also { sheet.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         }

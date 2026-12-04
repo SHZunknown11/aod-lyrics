@@ -185,6 +185,12 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
         }
     }
 
+    /** Re-reads the current song's lyrics (e.g. after syncing them by hand). */
+    fun reloadCurrent() {
+        val np = LyricsState.nowPlaying ?: return
+        loadLyrics(np, false)
+    }
+
     fun searchAgain() {
         val np = LyricsState.nowPlaying ?: return
         LyricsState.lyrics = null
