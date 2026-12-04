@@ -9,9 +9,8 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
 
 - Follows YouTube Music automatically (song, position, pause, seek) through Android's media sessions.
 - Synced lyrics from [LRCLIB](https://lrclib.net), saved on the phone after the first play.
-- Lock-screen lyrics page: clock, date, battery, your note, album cover, previous / current /
-  next line, with the current line filling with colour as it is sung.
-- **Battery saver** by default (~7 redraws/s); optional full effects.
+- Lock-screen lyrics page: black screen, time and date, a left-aligned lyrics column that glides
+  up line by line. Nothing is redrawn between lines.
 - Double-tap or swipe up to close; closes on unlock, in a pocket, or when the music stops.
 - Per-song timing nudge, tap a line to jump to it.
 - Also: lyrics as a lock-screen notification or as a media card (for phones whose own AOD shows them).
@@ -28,7 +27,7 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
 | `TitleCleaner.kt` | Turns "Artist - Song (Official Video) \| Movie" into a clean search |
 | `LrcParser.kt` | Reads `[mm:ss.xx]` synced lyrics |
 | `FakeAodActivity.kt` | The lock-screen lyrics page |
-| `AodViews.kt` | Karaoke fill text view, glow background, album colour picker |
+| `AodViews.kt` | Picks a colour from the album art for the notification |
 | `Displays.kt` | Notification and media-card display methods |
 | `MainActivity.kt` | Lyrics and Settings screens |
 | `DebugReceiver.kt` | USB-only test hook (DUMP permission) |

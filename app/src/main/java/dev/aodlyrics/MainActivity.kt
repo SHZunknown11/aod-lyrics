@@ -407,9 +407,6 @@ class MainActivity : Activity() {
         opts.addView(switch("Try YouTube Music's own lyrics when LRCLIB has none (experimental, unofficial)", Prefs.ytFallback) {
             Prefs.ytFallback = it
         })
-        opts.addView(switch("Full effects on the lock-screen lyrics (moving glow, spinning cover). Uses more battery.", Prefs.aodAnimations) {
-            Prefs.aodAnimations = it
-        })
         opts.addView(label("Note on the lock-screen lyrics page", 14f, TEXT).apply { setPadding(0, dp(12), 0, dp(4)) })
         opts.addView(EditText(this).apply {
             setText(Prefs.aodNote)
@@ -558,9 +555,8 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
     }
 
-    private fun section(text: String) = label(text.uppercase(), 12f, ACCENT, bold = true).apply {
-        letterSpacing = 0.08f
-        setPadding(dp(4), dp(18), 0, dp(8))
+    private fun section(text: String) = label(text, 15f, TEXT, bold = true).apply {
+        setPadding(dp(4), dp(22), 0, dp(8))
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {

@@ -1,6 +1,5 @@
 package dev.aodlyrics
 
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -8,15 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -25,30 +20,28 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.text.TextUtils
 import android.view.GestureDetector
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
+import android.animation.ObjectAnimator
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * The lyrics "always-on display": a mostly-black page over the lock screen that shows the
- * time, date, battery, your note, the album cover and the current lyric, which fills with
- * colour as it is sung.
+ * The lock-screen lyrics page. Black screen, white type, one motion: when the line changes,
+ * the lyrics column glides up and the new line brightens. Between lines nothing moves, so
+ * nothing is redrawn.
  *
- * Gestures: double-tap or swipe up to close. Covering the screen (pocket) closes it too.
- * It closes by itself when you unlock the phone or when the music has been paused a while.
+ * Double-tap or swipe up to close. Also closes on unlock, in a pocket, or once the music
+ * has been paused for 20 seconds.
  */
 class FakeAodActivity : Activity() {
 
@@ -60,38 +53,32 @@ class FakeAodActivity : Activity() {
         fun wasJustShowing() = showing || SystemClock.elapsedRealtime() - hiddenAt < 1500
 
         fun isShowing() = showing
+
+        private const val GLIDE_MS = 520L
+        private val GLIDE = PathInterpolator(0.2f, 0f, 0f, 1f)
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private val anim get() = Prefs.aodAnimations
 
-    private lateinit var glow: GlowBackgroundView
     private lateinit var content: LinearLayout
-    private lateinit var battery: TextView
-    private lateinit var art: ImageView
-    private lateinit var artRing: FrameLayout
+    private lateinit var viewport: ScrollView
+    private var glide: ObjectAnimator? = null
+    private lateinit var sheet: LinearLayout
     private lateinit var songTitle: TextView
     private lateinit var songArtist: TextView
-    private lateinit var prevView: TextView
-    private lateinit var lineView: KaraokeTextView
-    private lateinit var nextView: TextView
-    private lateinit var hint: TextView
 
+    private var rows: List<TextView> = emptyList()
+    /** For each lyric line: the row that shows it, or -1 for blank (instrumental) lines. */
+    private var rowOfLine = IntArray(0)
+    private var shownLyrics: Lyrics? = null
     private var shownSongId: String? = null
     private var shownIndex = Int.MIN_VALUE
-    private var shownLyrics: Lyrics? = null
-    private var wasPlaying = false
-    private var accent = DEFAULT_ACCENT
     private var pausedSince = 0L
 
-    private var colorAnim: ValueAnimator? = null
-    private var spin: android.animation.ObjectAnimator? = null
-
-    private val stateListener: () -> Unit = { render(animated = true) }
+    private val stateListener: () -> Unit = { render(animate = true) }
 
     // ---- Lifecycle ---------------------------------------------------------------------------
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
@@ -101,7 +88,6 @@ class FakeAodActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes = window.attributes.apply {
             screenBrightness = 0.05f
-            preferredRefreshRate = 60f
             if (Build.VERSION.SDK_INT >= 30) {
                 display?.let { d ->
                     val cur = d.mode
@@ -111,33 +97,25 @@ class FakeAodActivity : Activity() {
                         ?.let { preferredDisplayModeId = it.modeId }
                 }
             }
-            if (Build.VERSION.SDK_INT >= 28) {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
         buildUi()
         hideSystemBars()
         getSystemService(NotificationManager::class.java).cancel(LyricsEngine.FULLSCREEN_ID)
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
-        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
 
-        // Fade in, so taking over from the phone's own AOD feels like one smooth display.
         content.alpha = 0f
-        content.translationY = dp(14).toFloat()
-        content.animate().alpha(1f).translationY(0f).setDuration(if (anim) 650 else 1)
-            .setInterpolator(DecelerateInterpolator(2f)).start()
+        content.animate().alpha(1f).setDuration(300).start()
     }
 
     override fun onResume() {
         super.onResume()
         showing = true
         LyricsState.addListener(stateListener)
-        render(animated = false)
-        glow.setRunning(true)
+        render(animate = false)
         handler.postDelayed(burnInShift, 60_000)
         handler.post(watchdog)
-        handler.postDelayed({ hint.animate().alpha(0f).setDuration(800).start() }, 3500)
         startProximity()
     }
 
@@ -147,7 +125,6 @@ class FakeAodActivity : Activity() {
         hiddenAt = SystemClock.elapsedRealtime()
         LyricsState.removeListener(stateListener)
         handler.removeCallbacksAndMessages(null)
-        glow.setRunning(false)
         stopProximity()
         LyricsListenerService.engine?.refreshNow()
         // Screen went off while we were showing = power button pressed on purpose.
@@ -156,141 +133,100 @@ class FakeAodActivity : Activity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(unlockReceiver) }
-        runCatching { unregisterReceiver(batteryReceiver) }
-        spin?.cancel()
-        colorAnim?.cancel()
         super.onDestroy()
     }
 
-    // ---- UI ----------------------------------------------------------------------------------
+    // ---- Layout ------------------------------------------------------------------------------
+    //
+    //   2:54
+    //   Saturday, 5 December
+    //   (note)
+    //
+    //   previous line            <- faded
+    //   CURRENT LINE             <- white, ~a third of the way down the lyrics area
+    //   next line                <- dimmer with distance
+    //   ...
+    //
+    //   Song title
+    //   Artist
 
     private fun buildUi() {
-        val thin = Typeface.create("sans-serif-thin", Typeface.NORMAL)
-        val light = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-
-        glow = GlowBackgroundView(this).apply { animate = anim }
+        val side = dp(28)
+        val regular = Typeface.create(Typeface.DEFAULT, 400, false)
 
         val clock = TextClock(this).apply {
             format12Hour = "h:mm"
             format24Hour = "HH:mm"
-            textSize = 76f
-            typeface = thin
-            setTextColor(Color.rgb(232, 232, 240))
-            gravity = Gravity.CENTER
+            textSize = 44f
+            typeface = regular
+            setTextColor(white(0.88f))
             includeFontPadding = false
+            fontFeatureSettings = "tnum"
         }
         val date = TextClock(this).apply {
-            format12Hour = "EEE, d MMMM"
-            format24Hour = "EEE, d MMMM"
+            format12Hour = "EEEE, d MMMM"
+            format24Hour = "EEEE, d MMMM"
             textSize = 15f
-            typeface = light
-            setTextColor(Color.rgb(150, 150, 162))
-        }
-        battery = TextView(this).apply {
-            textSize = 15f
-            typeface = light
-            setTextColor(Color.rgb(150, 150, 162))
-        }
-        val dateRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, 0)
-            addView(date)
-            addView(battery)
+            typeface = regular
+            setTextColor(white(0.45f))
+            setPadding(0, dp(8), 0, 0)
         }
         val note = TextView(this).apply {
             text = Prefs.aodNote
-            textSize = 14f
-            typeface = light
-            setTextColor(Color.rgb(120, 120, 132))
-            gravity = Gravity.CENTER
-            setPadding(dp(24), dp(6), dp(24), 0)
+            textSize = 15f
+            typeface = regular
+            setTextColor(white(0.45f))
+            setPadding(0, dp(2), 0, 0)
             visibility = if (Prefs.aodNote.isBlank()) View.GONE else View.VISIBLE
         }
 
-        art = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            outlineProvider = ViewOutlineProvider.BACKGROUND
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(24, 24, 30)) }
-            clipToOutline = true
+        sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // A scroll view only for its soft top/bottom fade; the user never scrolls it
+        // (touches pass through to the close gestures).
+        viewport = object : ScrollView(this) {
+            override fun onTouchEvent(ev: MotionEvent?) = false
+            override fun onInterceptTouchEvent(ev: MotionEvent?) = false
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(56))
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(sheet, FrameLayout.LayoutParams(-1, -2))
         }
-        artRing = FrameLayout(this).apply {
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            addView(art, FrameLayout.LayoutParams(dp(96), dp(96)))
-        }
+
         songTitle = TextView(this).apply {
-            textSize = 15f
-            typeface = medium
-            setTextColor(Color.rgb(225, 225, 232))
-            gravity = Gravity.CENTER
+            textSize = 14f
+            typeface = regular
+            setTextColor(white(0.55f))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(32), dp(14), dp(32), 0)
         }
         songArtist = TextView(this).apply {
-            textSize = 13f
-            typeface = light
-            setTextColor(Color.rgb(130, 130, 142))
-            gravity = Gravity.CENTER
+            textSize = 14f
+            typeface = regular
+            setTextColor(white(0.3f))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(32), dp(2), dp(32), 0)
-        }
-
-        val size = Prefs.aodTextSize.toFloat()
-        prevView = smallLine(size)
-        nextView = smallLine(size)
-        lineView = KaraokeTextView(this).apply {
-            textSize = size
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(98, 98, 110))
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.08f)
-            setPadding(dp(28), dp(10), dp(28), dp(10))
-            glowRadius = dp(6).toFloat()
-        }
-
-        hint = TextView(this).apply {
-            text = "Double-tap or swipe up to close"
-            textSize = 11f
-            setTextColor(Color.rgb(80, 80, 92))
-            gravity = Gravity.CENTER
         }
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(View(context), LinearLayout.LayoutParams(1, 0, 0.55f))
+            setPadding(side, dp(64), side, dp(40))
             addView(clock)
-            addView(dateRow)
+            addView(date)
             addView(note)
-            addView(View(context), LinearLayout.LayoutParams(1, 0, 0.45f))
-            addView(artRing, LinearLayout.LayoutParams(-2, -2))
-            addView(songTitle, LinearLayout.LayoutParams(-1, -2))
-            addView(songArtist, LinearLayout.LayoutParams(-1, -2))
-            addView(View(context), LinearLayout.LayoutParams(1, dp(26)))
-            addView(prevView, LinearLayout.LayoutParams(-1, -2))
-            addView(lineView, LinearLayout.LayoutParams(-1, -2))
-            addView(nextView, LinearLayout.LayoutParams(-1, -2))
-            addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-            addView(hint, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(28) })
+            addView(viewport, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(36); bottomMargin = dp(24) })
+            addView(songTitle)
+            addView(songArtist)
         }
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(glow, FrameLayout.LayoutParams(-1, -1))
             addView(content, FrameLayout.LayoutParams(-1, -1))
         }
         val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onDoubleTap(e: MotionEvent): Boolean { close(); return true }
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                hint.animate().alpha(1f).setDuration(200).withEndAction {
-                    hint.animate().alpha(0f).setStartDelay(1800).setDuration(600).start()
-                }.start()
-                return true
-            }
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
                 if (vy < -1500 && abs(vy) > abs(vx)) { close(); return true }
                 return false
@@ -300,214 +236,134 @@ class FakeAodActivity : Activity() {
         setContentView(root)
     }
 
-    private fun smallLine(size: Float) = TextView(this).apply {
-        textSize = size * 0.58f
-        setTextColor(Color.rgb(92, 92, 104))
-        gravity = Gravity.CENTER
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-        setPadding(dp(36), dp(4), dp(36), dp(4))
-    }
-
     private fun close() {
-        content.animate().alpha(0f).translationY(-dp(20).toFloat()).setDuration(220).withEndAction { finish() }.start()
+        content.animate().alpha(0f).setDuration(180).withEndAction { finish() }.start()
     }
 
     // ---- Rendering ---------------------------------------------------------------------------
 
-    private fun render(animated: Boolean) {
-        val np = LyricsState.nowPlaying
-        if (np == null) { finish(); return }
-
+    private fun render(animate: Boolean) {
+        val np = LyricsState.nowPlaying ?: run { finish(); return }
         if (np.songId != shownSongId) {
             shownSongId = np.songId
             songTitle.text = np.title
             songArtist.text = np.artist
-            shownIndex = Int.MIN_VALUE
         }
-        updateArtAndColour(animated)
-
         val lyrics = LyricsState.lyrics
-        val playing = LyricsState.isPlaying
-        if (lyrics !== shownLyrics || LyricsState.index != shownIndex) {
+        if (lyrics !== shownLyrics) {
             shownLyrics = lyrics
-            shownIndex = LyricsState.index
-            showLines(animated)
-            restartKaraoke()
-        } else if (playing != wasPlaying) {
-            restartKaraoke()
-        }
-        if (playing != wasPlaying) {
-            wasPlaying = playing
-            if (playing) spin?.resume() else spin?.pause()
-        }
-    }
-
-    private fun showLines(animated: Boolean) {
-        val lyrics = LyricsState.lyrics
-        val lines = lyrics?.synced.orEmpty()
-        val i = LyricsState.index
-
-        val (prev, cur, next) = when {
-            lyrics == null -> Triple("", "♪", LyricsState.status)
-            lines.isEmpty() -> Triple("", "♪", "Synced lyrics aren't available for this song")
-            i < 0 -> Triple("", "♪", lines.firstOrNull()?.text.orEmpty())
-            else -> Triple(
-                lines.getOrNull(i - 1)?.text.orEmpty(),
-                lines[i].text.ifBlank { "♪" },
-                if (Prefs.showNextLine) lines.getOrNull(i + 1)?.text.orEmpty() else ""
-            )
-        }
-        prevView.text = prev
-        lineView.text = cur
-        updateNotePulse(cur == "♪")
-        nextView.text = next
-        prevView.visibility = if (prev.isBlank()) View.INVISIBLE else View.VISIBLE
-        nextView.visibility = if (next.isBlank()) View.INVISIBLE else View.VISIBLE
-
-        if (!animated) return
-        if (!anim) {
-            // Battery saver: one short fade (about a dozen frames per line).
-            lineView.alpha = 0.2f
-            lineView.animate().alpha(1f).setDuration(200).start()
+            buildSheet(lyrics)
+            shownIndex = Int.MIN_VALUE
+            viewport.post { place(LyricsState.index, animate = false) }
             return
         }
-        // The three lines glide up like a scrolling lyrics sheet; the new line focuses in.
-        val rise = dp(30).toFloat()
-        for (v in listOf(prevView, nextView)) {
-            v.translationY = rise
-            v.alpha = 0f
-            v.animate().translationY(0f).alpha(1f).setDuration(520).setInterpolator(DecelerateInterpolator(2f)).start()
-        }
-        lineView.translationY = rise
-        lineView.alpha = 0f
-        lineView.scaleX = 0.93f
-        lineView.scaleY = 0.93f
-        lineView.animate().translationY(0f).alpha(1f).scaleX(1f).scaleY(1f)
-            .setDuration(560).setInterpolator(DecelerateInterpolator(2.2f)).start()
-        if (Build.VERSION.SDK_INT >= 31) {
-            ValueAnimator.ofFloat(22f, 0.01f).apply {
-                duration = 480
-                interpolator = DecelerateInterpolator()
-                addUpdateListener {
-                    val r = it.animatedValue as Float
-                    lineView.setRenderEffect(if (r < 0.5f) null else RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL))
-                }
-                start()
-            }
-        }
+        if (LyricsState.index != shownIndex) place(LyricsState.index, animate)
     }
 
-    private var pulse: android.animation.ObjectAnimator? = null
-
-    /** During intros and instrumental breaks the note slowly breathes instead of sitting still. */
-    private fun updateNotePulse(on: Boolean) {
-        if (on && anim) {
-            if (pulse == null) {
-                pulse = android.animation.ObjectAnimator.ofFloat(lineView, View.ALPHA, 1f, 0.35f).apply {
-                    duration = 1400
-                    repeatCount = ValueAnimator.INFINITE
-                    repeatMode = ValueAnimator.REVERSE
-                    startDelay = 600
-                    start()
-                }
+    private fun buildSheet(lyrics: Lyrics?) {
+        sheet.removeAllViews()
+        glide?.cancel()
+        viewport.scrollTo(0, 0)
+        val lines = lyrics?.synced.orEmpty()
+        if (lines.isEmpty()) {
+            rows = emptyList()
+            rowOfLine = IntArray(0)
+            val message = when {
+                lyrics == null -> LyricsState.status
+                else -> "No synced lyrics for this song"
             }
-        } else if (pulse != null) {
-            pulse?.cancel()
-            pulse = null
-            lineView.alpha = 1f
+            sheet.addView(TextView(this).apply {
+                text = message
+                textSize = 17f
+                setTextColor(white(0.4f))
+            })
+            return
         }
+        val size = Prefs.aodTextSize.toFloat()
+        val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+        val list = ArrayList<TextView>()
+        rowOfLine = IntArray(lines.size) { -1 }
+        lines.forEachIndexed { i, line ->
+            if (line.text.isBlank()) return@forEachIndexed
+            rowOfLine[i] = list.size
+            list += TextView(this).apply {
+                text = line.text
+                textSize = size
+                typeface = bold
+                setTextColor(Color.WHITE)
+                setLineSpacing(0f, 1.1f)
+                setPadding(0, dp(9), 0, dp(9))
+                alpha = 0f
+            }.also { sheet.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        }
+        rows = list
     }
 
     /**
-     * Fills the current line with colour over the time it is sung.
-     * Battery saver: 5 updates a second (the soft edge hides the steps). Full effects: 30.
+     * Glides the sheet so the active row sits a third of the way down the lyrics area,
+     * and sets every row's brightness by its distance from it.
      */
-    private val karaokeTick = object : Runnable {
-        override fun run() {
-            val p = karaokeProgress()
-            lineView.progress = p ?: 0f
-            if (p != null && p < 1f && LyricsState.isPlaying) handler.postDelayed(this, if (anim) 33L else 200L)
+    private fun place(index: Int, animate: Boolean) {
+        shownIndex = index
+        if (rows.isEmpty()) return
+        if (viewport.height == 0 || rows[0].height == 0) {
+            viewport.post { place(index, animate = false) } // not laid out yet
+            return
         }
-    }
 
-    private fun restartKaraoke() {
-        handler.removeCallbacks(karaokeTick)
-        handler.post(karaokeTick)
-    }
+        // During an instrumental gap nothing is lit; we still anchor on the next sung line.
+        val active = rowOfLine.getOrNull(index)?.takeIf { it >= 0 }
+        val anchorRow = active ?: run {
+            var next = index + 1
+            while (next < rowOfLine.size && rowOfLine[next] < 0) next++
+            rowOfLine.getOrNull(next)?.takeIf { it >= 0 } ?: rows.lastIndex
+        }
 
-    private fun karaokeProgress(): Float? {
-        val lines = LyricsState.lyrics?.synced.orEmpty()
-        val i = LyricsState.index
-        val np = LyricsState.nowPlaying ?: return null
-        val line = lines.getOrNull(i) ?: return null
-        if (line.text.isBlank()) return null
-        val start = line.timeMs
-        val nextStart = lines.getOrNull(i + 1)?.timeMs ?: (start + 5000)
-        // Singers usually finish a line a little before the next one starts.
-        val end = start + ((nextStart - start) * 0.88f).toLong().coerceAtLeast(400)
-        val pos = (LyricsListenerService.engine?.positionMs() ?: start) + Prefs.offsetFor(np.songId)
-        return ((pos - start).toFloat() / (end - start)).coerceIn(0f, 1f)
-    }
+        // Empty space above and below the lyrics, so the first and last lines can reach the anchor.
+        val anchorY = viewport.height / 3
+        if (sheet.paddingTop != anchorY) {
+            sheet.setPadding(0, anchorY, 0, viewport.height)
+            viewport.post { place(index, animate = false) }
+            return
+        }
+        val target = rows[anchorRow].top - anchorY
+        glide?.cancel()
+        if (animate) {
+            glide = ObjectAnimator.ofInt(viewport, "scrollY", viewport.scrollY, target).apply {
+                duration = GLIDE_MS
+                interpolator = GLIDE
+                start()
+            }
+        } else {
+            viewport.scrollTo(0, target)
+        }
 
-    private fun updateArtAndColour(animated: Boolean) {
-        val bmp = LyricsState.art
-        if (art.tag !== bmp) {
-            art.tag = bmp
-            if (bmp != null) {
-                art.setImageBitmap(bmp)
-                artRing.visibility = View.VISIBLE
-                if (animated && anim) {
-                    art.alpha = 0f
-                    art.animate().alpha(1f).setDuration(500).start()
-                }
+        rows.forEachIndexed { r, v ->
+            val a = brightness(r - anchorRow, lit = active != null)
+            if (animate && abs(r - anchorRow) <= 5) {
+                v.animate().alpha(a).setDuration(GLIDE_MS).setInterpolator(GLIDE).start()
             } else {
-                artRing.visibility = View.GONE
-            }
-            if (anim && spin == null && bmp != null) {
-                spin = android.animation.ObjectAnimator.ofFloat(art, View.ROTATION, 0f, 360f).apply {
-                    duration = 26_000
-                    repeatCount = ValueAnimator.INFINITE
-                    interpolator = LinearInterpolator()
-                    start()
-                    if (!LyricsState.isPlaying) pause()
-                }
+                v.alpha = a
             }
         }
+    }
 
-        val target = LyricsState.accent
-        if (target != accent || artRing.background == null) {
-            colorAnim?.cancel()
-            val from = accent
-            accent = target
-            val apply = { c: Int ->
-                glow.color = c
-                lineView.glowColor = c
-                lineView.fillColor = blend(c, Color.WHITE, 0.72f)
-                artRing.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setStroke(dp(2), withAlpha(c, 150))
-                }
-            }
-            if (animated && anim) {
-                colorAnim = ValueAnimator.ofArgb(from, target).apply {
-                    duration = 900
-                    addUpdateListener { apply(it.animatedValue as Int) }
-                    start()
-                }
-            } else apply(target)
-        }
+    private fun brightness(distance: Int, lit: Boolean): Float = when {
+        distance == 0 -> if (lit) 1f else 0.4f
+        distance == 1 -> 0.34f
+        distance == 2 -> 0.22f
+        distance > 2 -> 0.13f
+        distance == -1 -> 0.2f
+        else -> 0f
     }
 
     // ---- Background jobs ---------------------------------------------------------------------
 
-    /** Nudge everything a little every minute so nothing burns into the OLED. */
+    /** Move everything by a few pixels once a minute so nothing burns into the OLED. */
     private val burnInShift = object : Runnable {
         override fun run() {
-            val x = Random.nextInt(-dp(10), dp(11)).toFloat()
-            val y = Random.nextInt(-dp(16), dp(17)).toFloat()
-            if (anim) content.animate().translationX(x).translationY(y).setDuration(2000).start()
-            else { content.translationX = x; content.translationY = y }
+            content.translationX = Random.nextInt(-dp(6), dp(7)).toFloat()
+            content.translationY = Random.nextInt(-dp(10), dp(11)).toFloat()
             handler.postDelayed(this, 60_000)
         }
     }
@@ -527,25 +383,14 @@ class FakeAodActivity : Activity() {
     }
 
     private val unlockReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) = finish() // unlocked: get out of the way
-    }
-
-    private val batteryReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) {
-            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-            val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-            if (level < 0) return
-            val pct = level * 100 / scale.coerceAtLeast(1)
-            battery.text = "   ·   " + (if (plugged) "⚡ " else "") + "$pct%"
-        }
+        override fun onReceive(c: Context, i: Intent) = finish()
     }
 
     // Pocket detection: if the proximity sensor stays covered, close so the screen can sleep.
     private var sensorManager: SensorManager? = null
     private val proximityListener = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
-            val near = e.values[0] < (e.sensor.maximumRange.coerceAtMost(5f))
+            val near = e.values[0] < e.sensor.maximumRange.coerceAtMost(5f)
             handler.removeCallbacks(pocketClose)
             if (near) handler.postDelayed(pocketClose, 1200)
         }
@@ -580,12 +425,7 @@ class FakeAodActivity : Activity() {
         }
     }
 
-    private fun blend(a: Int, b: Int, t: Float): Int {
-        val r = (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt()
-        val g = (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt()
-        val bl = (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt()
-        return Color.rgb(r, g, bl)
-    }
+    private fun white(alpha: Float) = Color.argb((alpha * 255).toInt(), 255, 255, 255)
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }

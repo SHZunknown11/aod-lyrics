@@ -44,11 +44,6 @@ object Prefs {
         get() = sp.getString("aod_note", "") ?: ""
         set(v) = sp.edit().putString("aod_note", v).apply()
 
-    /** Full effects (moving glow, spinning cover, smooth fill). Off = battery saver. */
-    var aodAnimations: Boolean
-        get() = sp.getBoolean("aod_anim", false)
-        set(v) = sp.edit().putBoolean("aod_anim", v).apply()
-
     /** Per-song timing nudge in ms. Positive = lyrics appear earlier. */
     fun offsetFor(songId: String): Long = sp.getLong("off_" + sha1(songId), 0L)
 

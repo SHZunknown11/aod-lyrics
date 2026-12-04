@@ -3,6 +3,17 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [0.4.0] - 2026-12-05
+### Changed
+- Lock-screen page redesigned to be plain: black background, white type, no album cover,
+  no colour glow, no colour fill. Time and date top left, song bottom left.
+- Lyrics are a left-aligned column. When the line changes the column glides up and the new
+  line brightens (one 0.5 s full-frame-rate motion); between lines nothing is redrawn.
+- Section titles in Settings use sentence case.
+
+### Removed
+- "Full effects" setting, karaoke fill, glow background, spinning cover, close hint.
+
 ## [0.3.0] - 2026-12-05
 ### Added
 - **Battery saver** for the lock-screen lyrics, on by default: still background glow, no
@@ -43,4 +54,5 @@ All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https:/
 - Title cleaning for video-style YouTube titles; per-song timing nudge.
 - Optional, unofficial YouTube Music lyrics fallback (off by default, personal use only).
 
+[0.4.0]: ../../releases/tag/v0.4.0
 [0.3.0]: ../../releases/tag/v0.3.0
