@@ -11,6 +11,8 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
 - Synced lyrics from [LRCLIB](https://lrclib.net), saved on the phone after the first play.
 - Lock-screen lyrics page: black screen, time and date, a left-aligned lyrics column that glides
   up line by line. Nothing is redrawn between lines.
+- Always on, or only when you wake the screen; sleep timer; hands back to the phone's own AOD
+  when the phone lies still. Brightness follows the room light.
 - Double-tap or swipe up to close; closes on unlock, in a pocket, or when the music stops.
 - Persian and other right-to-left lyrics, with matching across Persian and Latin spellings.
 - Sync lyrics yourself for songs that have none, and share them on LRCLIB.

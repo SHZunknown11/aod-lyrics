@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -54,11 +55,20 @@ class FakeAodActivity : Activity() {
 
         fun isShowing() = showing
 
-        private const val GLIDE_MS = 520L
+        private const val GLIDE_MS = 450L
+        private const val STILL_MS = 3 * 60_000L
+
+        // Screen brightness by room light: as dim as still readable. Most of the battery
+        // this page uses is the screen, and most listening is in dim rooms.
+        private const val BRIGHTNESS_DARK = 0.012f   // < 5 lux: dark room, bed
+        private const val BRIGHTNESS_DIM = 0.035f    // < 60 lux: evening indoors
+        private const val BRIGHTNESS_INDOOR = 0.07f  // < 1000 lux: lit room
+        private const val BRIGHTNESS_DAYLIGHT = 0.2f // daylight, so it can still be read
         private val GLIDE = PathInterpolator(0.2f, 0f, 0f, 1f)
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val alwaysOn get() = Prefs.showWhen == Prefs.SHOW_ALWAYS
 
     private lateinit var content: LinearLayout
     private lateinit var viewport: ScrollView
@@ -84,11 +94,15 @@ class FakeAodActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         setShowWhenLocked(true)
-        setTurnScreenOn(true)
         window.setWindowAnimations(0)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (alwaysOn) {
+            // Always-on mode: the page wakes the screen once and keeps it on while music plays.
+            setTurnScreenOn(true)
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        // "When I wake the screen" mode: the screen already is on and times out as usual.
         window.attributes = window.attributes.apply {
-            screenBrightness = 0.05f
+            screenBrightness = BRIGHTNESS_DIM
             if (Build.VERSION.SDK_INT >= 30) {
                 display?.let { d ->
                     val cur = d.mode
@@ -105,6 +119,7 @@ class FakeAodActivity : Activity() {
         hideSystemBars()
         getSystemService(NotificationManager::class.java).cancel(LyricsEngine.FULLSCREEN_ID)
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
 
         content.alpha = 0f
         content.animate().alpha(1f).setDuration(300).start()
@@ -113,6 +128,9 @@ class FakeAodActivity : Activity() {
     override fun onResume() {
         super.onResume()
         showing = true
+        // Wake the screen only for the first appearance. If this stayed on, Android would turn
+        // the screen back on every time the page resumes, so the power button couldn't switch it off.
+        handler.postDelayed({ setTurnScreenOn(false) }, 1000)
         LyricsState.addListener(stateListener)
         render(animate = false)
         handler.postDelayed(burnInShift, 60_000)
@@ -134,6 +152,7 @@ class FakeAodActivity : Activity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(unlockReceiver) }
+        runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
     }
 
@@ -192,10 +211,15 @@ class FakeAodActivity : Activity() {
             override fun onInterceptTouchEvent(ev: MotionEvent?) = false
         }.apply {
             isVerticalScrollBarEnabled = false
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(dp(56))
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(sheet, FrameLayout.LayoutParams(-1, -2))
+        }
+        // Soft top and bottom edges: two fixed black-to-clear strips over the lyrics. Much cheaper
+        // than a scroll view fading edge, which repaints the whole area off-screen every frame.
+        val lyricsArea = FrameLayout(this).apply {
+            addView(viewport, FrameLayout.LayoutParams(-1, -1))
+            addView(fade(GradientDrawable.Orientation.TOP_BOTTOM), FrameLayout.LayoutParams(-1, dp(48), android.view.Gravity.TOP))
+            addView(fade(GradientDrawable.Orientation.BOTTOM_TOP), FrameLayout.LayoutParams(-1, dp(72), android.view.Gravity.BOTTOM))
         }
 
         songTitle = TextView(this).apply {
@@ -233,7 +257,7 @@ class FakeAodActivity : Activity() {
             addView(clock)
             addView(date)
             addView(note)
-            addView(viewport, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(36); bottomMargin = dp(24) })
+            addView(lyricsArea, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(36); bottomMargin = dp(24) })
             addView(songTitle)
             addView(songArtist)
             addView(estimateNote)
@@ -245,9 +269,9 @@ class FakeAodActivity : Activity() {
         }
         val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
-            override fun onDoubleTap(e: MotionEvent): Boolean { close(); return true }
+            override fun onDoubleTap(e: MotionEvent): Boolean { close(stayAway = true); return true }
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                if (vy < -1500 && abs(vy) > abs(vx)) { close(); return true }
+                if (vy < -1500 && abs(vy) > abs(vx)) { close(stayAway = true); return true }
                 return false
             }
         })
@@ -255,7 +279,9 @@ class FakeAodActivity : Activity() {
         setContentView(root)
     }
 
-    private fun close() {
+    /** Fade out. [stayAway]: don't come back until the person uses the phone again. */
+    private fun close(stayAway: Boolean = false) {
+        if (stayAway) LyricsEngine.suppressed = true
         content.animate().alpha(0f).setDuration(180).withEndAction { finish() }.start()
     }
 
@@ -366,6 +392,7 @@ class FakeAodActivity : Activity() {
 
         rows.forEachIndexed { r, v ->
             val a = brightness(r - anchorRow, lit = active != null)
+            if (abs(v.alpha - a) < 0.01f) return@forEachIndexed
             if (animate && abs(r - anchorRow) <= 5) {
                 v.animate().alpha(a).setDuration(GLIDE_MS).setInterpolator(GLIDE).start()
             } else {
@@ -394,17 +421,31 @@ class FakeAodActivity : Activity() {
         }
     }
 
-    /** Close when the music stops, or has been paused for 20 seconds. */
+    /**
+     * Close when the music stops or has been paused for 20 seconds, when the sleep timer runs
+     * out, or when the phone has been lying still for 3 minutes (always-on mode).
+     */
     private val watchdog = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
             when {
                 LyricsState.nowPlaying == null -> { close(); return }
+                LyricsListenerService.engine?.sleepTimerExpired() == true -> { close(stayAway = true); return }
+                alwaysOn && Prefs.closeWhenStill && now - lastMovedAt > STILL_MS -> { close(stayAway = true); return }
                 LyricsState.isPlaying -> pausedSince = 0L
                 pausedSince == 0L -> pausedSince = now
                 now - pausedSince > 20_000 -> { close(); return }
             }
             handler.postDelayed(this, 2_000)
+        }
+    }
+
+    /** Power button (or screen timeout): leave at once so the screen stays off. */
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            hiddenAt = SystemClock.elapsedRealtime()
+            showing = false
+            finish()
         }
     }
 
@@ -422,17 +463,62 @@ class FakeAodActivity : Activity() {
         }
         override fun onAccuracyChanged(s: Sensor?, a: Int) {}
     }
-    private val pocketClose = Runnable { finish() }
+    private val pocketClose = Runnable { LyricsEngine.suppressed = true; finish() }
+
+    private var lastMovedAt = SystemClock.elapsedRealtime()
+    private val lastAccel = FloatArray(3)
+    private val motionListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val dx = e.values[0] - lastAccel[0]
+            val dy = e.values[1] - lastAccel[1]
+            val dz = e.values[2] - lastAccel[2]
+            if (dx * dx + dy * dy + dz * dz > 0.25f) lastMovedAt = SystemClock.elapsedRealtime()
+            e.values.copyInto(lastAccel, 0, 0, 3)
+        }
+        override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    }
+
+    private var screenLevel = BRIGHTNESS_DIM
+    private val lightListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val lux = e.values[0]
+            // Small overlaps between bands so the level doesn't flicker at a boundary.
+            val target = when {
+                lux < 5f -> BRIGHTNESS_DARK
+                lux < 60f -> if (screenLevel == BRIGHTNESS_DARK && lux < 8f) BRIGHTNESS_DARK else BRIGHTNESS_DIM
+                lux < 1000f -> if (screenLevel == BRIGHTNESS_DIM && lux < 80f) BRIGHTNESS_DIM else BRIGHTNESS_INDOOR
+                else -> if (screenLevel == BRIGHTNESS_INDOOR && lux < 1300f) BRIGHTNESS_INDOOR else BRIGHTNESS_DAYLIGHT
+            }
+            if (target != screenLevel) {
+                screenLevel = target
+                window.attributes = window.attributes.apply { screenBrightness = target }
+            }
+        }
+        override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    }
 
     private fun startProximity() {
         val sm = getSystemService(SensorManager::class.java) ?: return
-        val sensor = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) ?: return
         sensorManager = sm
-        sm.registerListener(proximityListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let {
+            sm.registerListener(proximityListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+        sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let {
+            sm.registerListener(lightListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+        if (alwaysOn && Prefs.closeWhenStill) {
+            lastMovedAt = SystemClock.elapsedRealtime()
+            sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
+                // 5 samples a second, delivered in batches of up to 2 s.
+                sm.registerListener(motionListener, it, 200_000, 2_000_000)
+            }
+        }
     }
 
     private fun stopProximity() {
         sensorManager?.unregisterListener(proximityListener)
+        sensorManager?.unregisterListener(lightListener)
+        sensorManager?.unregisterListener(motionListener)
         handler.removeCallbacks(pocketClose)
     }
 
@@ -449,6 +535,10 @@ class FakeAodActivity : Activity() {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         }
+    }
+
+    private fun fade(orientation: GradientDrawable.Orientation) = View(this).apply {
+        background = GradientDrawable(orientation, intArrayOf(Color.BLACK, Color.TRANSPARENT))
     }
 
     private fun white(alpha: Float) = Color.argb((alpha * 255).toInt(), 255, 255, 255)

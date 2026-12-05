@@ -39,6 +39,24 @@ object Prefs {
         get() = sp.getInt("aod_text_size", 28)
         set(v) = sp.edit().putInt("aod_text_size", v).apply()
 
+    const val SHOW_ALWAYS = "always"
+    const val SHOW_ON_WAKE = "on_wake"
+
+    /** Always: the page appears whenever the screen turns off. On wake: only when you wake the screen. */
+    var showWhen: String
+        get() = sp.getString("show_when", SHOW_ALWAYS) ?: SHOW_ALWAYS
+        set(v) = sp.edit().putString("show_when", v).apply()
+
+    /** Hand back to the phone's own AOD when the phone lies still for a few minutes. */
+    var closeWhenStill: Boolean
+        get() = sp.getBoolean("close_still", true)
+        set(v) = sp.edit().putBoolean("close_still", v).apply()
+
+    /** Stop showing the page this many minutes after the phone was last unlocked. 0 = off. */
+    var sleepTimerMin: Int
+        get() = sp.getInt("sleep_timer", 0)
+        set(v) = sp.edit().putInt("sleep_timer", v).apply()
+
     /** Guess line timing when only plain lyrics exist. */
     var estimateTiming: Boolean
         get() = sp.getBoolean("estimate_timing", true)

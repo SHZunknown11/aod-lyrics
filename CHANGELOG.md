@@ -3,6 +3,23 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [0.6.0] - 2026-12-05
+### Added
+- "When to show the lyrics page": always on, or only when you wake the screen (the phone's
+  own AOD stays up otherwise and the screen times out as usual; least battery).
+- Hands back to the phone's own AOD when the phone lies still for 3 minutes (always-on mode).
+- Sleep timer: stop showing lyrics 15 / 30 / 60 minutes after the phone was last unlocked.
+- Screen brightness follows the room light: dimmer in the dark, readable in daylight.
+
+### Changed
+- The page wakes the screen only once when it appears, and closes the moment the screen
+  goes off, so the power button always turns the screen off.
+- After a dismissal (double-tap, swipe, pocket, lying still, sleep timer) the page stays away
+  until the phone is used again instead of reopening each time the screen times out.
+- Cheaper top/bottom fade and a shorter glide: ~2.6 redraws/s on average (was ~4.2), app
+  processor use about halved in testing.
+- A launch pop-up that didn't open the page is removed after 2.5 s.
+
 ## [0.5.0] - 2026-12-05
 ### Added
 - Persian support: Persian lyrics align right and a Persian song mirrors the lyrics page to the right.
@@ -68,6 +85,7 @@ All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https:/
 - Title cleaning for video-style YouTube titles; per-song timing nudge.
 - Optional, unofficial YouTube Music lyrics fallback (off by default, personal use only).
 
+[0.6.0]: ../../releases/tag/v0.6.0
 [0.5.0]: ../../releases/tag/v0.5.0
 [0.4.0]: ../../releases/tag/v0.4.0
 [0.3.0]: ../../releases/tag/v0.3.0

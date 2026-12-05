@@ -35,7 +35,6 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:taskAffinity="dev.aodlyrics.aod"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 

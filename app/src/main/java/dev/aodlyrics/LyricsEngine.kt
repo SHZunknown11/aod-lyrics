@@ -31,6 +31,16 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
     companion object {
         const val YT_MUSIC = "com.google.android.apps.youtube.music"
         const val FULLSCREEN_ID = 12
+
+        /**
+         * Set when the page closed by itself (pocket, lying still, sleep timer) or was dismissed.
+         * It then stays away until the person uses the phone again, so it doesn't pop back up
+         * every time the screen times out.
+         */
+        @Volatile var suppressed = false
+
+        /** When the phone was last unlocked (for the sleep timer). */
+        @Volatile var lastUnlockAt = SystemClock.elapsedRealtime()
         private const val FULLSCREEN_CHANNEL = "aod_launcher"
         private const val TAG = "AodLyrics"
     }
@@ -284,14 +294,35 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
         LyricsState.changed()
     }
 
+    private var ourWakeAt = 0L
+
     private fun registerScreenOff() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                // No delay: the sooner our page is up, the less of the phone's own AOD shows.
-                if (intent.action == Intent.ACTION_SCREEN_OFF) maybeLaunchFakeAod()
+                when (intent.action) {
+                    // No delay: the sooner our page is up, the less of the phone's own AOD shows.
+                    Intent.ACTION_SCREEN_OFF ->
+                        if (Prefs.showWhen == Prefs.SHOW_ALWAYS) maybeLaunchFakeAod()
+                    Intent.ACTION_SCREEN_ON -> {
+                        val byUs = SystemClock.elapsedRealtime() - ourWakeAt < 4000
+                        if (!byUs) suppressed = false // the person woke the phone
+                        if (Prefs.showWhen == Prefs.SHOW_ON_WAKE && !byUs) {
+                            // Give fingerprint/face unlock a moment; only show on the lock screen.
+                            handler.postDelayed({ if (keyguardLocked()) maybeLaunchFakeAod() }, 250)
+                        }
+                    }
+                    Intent.ACTION_USER_PRESENT -> {
+                        suppressed = false
+                        lastUnlockAt = SystemClock.elapsedRealtime()
+                    }
+                }
             }
         }
-        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -300,11 +331,21 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
         screenReceiver = receiver
     }
 
+    private fun keyguardLocked() =
+        ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    /** True once the sleep timer has run out since the last unlock. */
+    fun sleepTimerExpired(): Boolean {
+        val min = Prefs.sleepTimerMin
+        return min > 0 && SystemClock.elapsedRealtime() - lastUnlockAt > min * 60_000L
+    }
+
     private fun maybeLaunchFakeAod() {
         if (Prefs.displayMode != Prefs.MODE_FAKE_AOD) return
         if (!LyricsState.isPlaying || LyricsState.lyrics?.isSynced != true) return
         // The user pressed power while our page was showing: they want the screen really off.
         if (FakeAodActivity.wasJustShowing()) return
+        if (suppressed || sleepTimerExpired()) return
 
         val intent = Intent(ctx, FakeAodActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
@@ -322,7 +363,10 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
             .setAutoCancel(true)
             .setTimeoutAfter(10_000)
             .build()
+        if (Prefs.showWhen == Prefs.SHOW_ALWAYS) ourWakeAt = SystemClock.elapsedRealtime()
         nm.notify(FULLSCREEN_ID, n)
+        // If Android showed it as a pop-up instead of opening the page, don't leave it lying around.
+        handler.postDelayed({ if (!FakeAodActivity.isShowing()) nm.cancel(FULLSCREEN_ID) }, 2500)
         Log.i(TAG, "Fake AOD requested")
     }
 }

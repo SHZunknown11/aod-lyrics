@@ -16,6 +16,9 @@ class DebugReceiver : BroadcastReceiver() {
                 engine?.onSettingsChanged()
             }
         }
+        intent.getStringExtra("show_when")?.let {
+            if (it == Prefs.SHOW_ALWAYS || it == Prefs.SHOW_ON_WAKE) Prefs.showWhen = it
+        }
         if (intent.getBooleanExtra("repeat_one", false)) engine?.setRepeatOne()
         if (intent.getBooleanExtra("play", false)) engine?.controller?.transportControls?.play()
         if (intent.getBooleanExtra("pause", false)) engine?.controller?.transportControls?.pause()
@@ -23,7 +26,7 @@ class DebugReceiver : BroadcastReceiver() {
         if (intent.getBooleanExtra("search_again", false)) engine?.searchAgain()
         val np = LyricsState.nowPlaying
         val l = LyricsState.lyrics
-        val report = "engine=${engine != null} mode=${Prefs.displayMode} player=${np?.packageName} " +
+        val report = "engine=${engine != null} mode=${Prefs.displayMode} show=${Prefs.showWhen} suppressed=${LyricsEngine.suppressed} player=${np?.packageName} " +
             "song='${np?.title}' artist='${np?.artist}' durMs=${np?.durationMs} playing=${LyricsState.isPlaying} " +
             "line=${LyricsState.index}/${l?.synced?.size ?: 0} source=${l?.source} estimated=${l?.estimated} " +
             "status='${LyricsState.status}' current='${LyricsState.currentLine}'"

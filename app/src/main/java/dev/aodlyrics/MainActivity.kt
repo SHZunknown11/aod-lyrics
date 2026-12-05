@@ -409,6 +409,48 @@ class MainActivity : Activity() {
         modes.addView(group)
         col.addView(modes)
 
+        col.addView(section("When to show the lyrics page"))
+        val whenCard = card()
+        val whenGroup = RadioGroup(this)
+        listOf(
+            Triple(Prefs.SHOW_ALWAYS, "Always on",
+                "Appears whenever the screen turns off and stays while music plays. Uses the most battery."),
+            Triple(Prefs.SHOW_ON_WAKE, "Only when I wake the screen",
+                "Your phone's own AOD stays up; the lyrics appear when you tap or press power, then the screen turns off as usual. Uses the least battery."),
+        ).forEachIndexed { i, (mode, name, desc) ->
+            whenGroup.addView(RadioButton(this).apply {
+                id = 2000 + i
+                text = name
+                textSize = 16f
+                setTextColor(TEXT)
+                buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+                isChecked = Prefs.showWhen == mode
+                setOnClickListener { Prefs.showWhen = mode }
+            })
+            whenGroup.addView(label(desc, 12f, DIM).apply { setPadding(dp(32), 0, 0, dp(10)) })
+        }
+        whenCard.addView(whenGroup)
+        whenCard.addView(switch("Hand back to the phone's own AOD when the phone lies still for 3 minutes (always on only)", Prefs.closeWhenStill) {
+            Prefs.closeWhenStill = it
+        })
+        whenCard.addView(label("Sleep timer: stop showing lyrics this long after you last unlocked the phone", 14f, TEXT).apply {
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        val timerGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 60 to "1 hour").forEachIndexed { i, (min, name) ->
+            timerGroup.addView(RadioButton(this).apply {
+                id = 3000 + i
+                text = name
+                textSize = 14f
+                setTextColor(TEXT)
+                buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+                isChecked = Prefs.sleepTimerMin == min
+                setOnClickListener { Prefs.sleepTimerMin = min }
+            }, RadioGroup.LayoutParams(0, -2, 1f))
+        }
+        whenCard.addView(timerGroup)
+        col.addView(whenCard)
+
         col.addView(section("Options"))
         val opts = card()
         opts.addView(switch("Only follow YouTube Music", Prefs.onlyYouTubeMusic) {
