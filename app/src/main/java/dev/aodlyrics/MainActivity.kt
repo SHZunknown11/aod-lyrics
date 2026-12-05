@@ -375,38 +375,17 @@ class MainActivity : Activity() {
         ).apply { setPadding(0, dp(8), 0, 0) })
         col.addView(setup)
 
-        col.addView(section("Always-on display"))
-        val aod = card()
-        aod.addView(switch("Show the current lyric line in your phone's AOD", Prefs.aodLine) {
-            Prefs.aodLine = it
-            LyricsListenerService.engine?.refreshNow()
-        })
-        aod.addView(label(
-            "Uses your phone's own AOD, so it costs almost no battery. Long lines are shown in short pieces. " +
-                "A second player card with the lyric appears on the lock screen; its buttons control your music.",
-            12f, DIM
-        ).apply { setPadding(0, 0, 0, dp(10)) })
-        aod.addView(switch("Show Google Maps directions in the AOD while navigating", Prefs.navOnAod) {
-            Prefs.navOnAod = it
-            LyricsListenerService.engine?.onNavChanged()
-        })
-        aod.addView(label(
-            "Off: you get a \"Show\" button when a trip starts, for that trip only. " +
-                "You can also add the \"AOD directions\" tile to Quick Settings.",
-            12f, DIM
-        ))
-        col.addView(aod)
-
         col.addView(section("When to show the lyrics page"))
         val whenCard = card()
         val whenGroup = RadioGroup(this)
         listOf(
-            Triple(Prefs.PAGE_OFF, "Off",
-                "Only the line in your phone's AOD."),
             Triple(Prefs.SHOW_ALWAYS, "Always on",
-                "Replaces your phone's AOD whenever the screen turns off and stays while music plays. Uses the most battery."),
+                "Becomes your always-on display: appears when the screen turns off and stays while music plays. " +
+                    "Black screen, dimmed to the room, redrawn only when the line changes."),
             Triple(Prefs.SHOW_ON_WAKE, "When I wake the screen",
-                "The full lyrics page appears when you tap the screen or press power, then the screen turns off as usual."),
+                "Appears when you tap the screen or press power, then the screen turns off as usual."),
+            Triple(Prefs.PAGE_OFF, "Off",
+                "Never show the lyrics page."),
         ).forEachIndexed { i, (mode, name, desc) ->
             whenGroup.addView(RadioButton(this).apply {
                 id = 2000 + i
@@ -440,6 +419,29 @@ class MainActivity : Activity() {
         }
         whenCard.addView(timerGroup)
         col.addView(whenCard)
+
+        col.addView(section("Phone's own AOD"))
+        val aod = card()
+        aod.addView(switch("Also show a short lyric line in the phone's own AOD", Prefs.aodLine) {
+            Prefs.aodLine = it
+            LyricsListenerService.engine?.refreshNow()
+        })
+        aod.addView(label(
+            "Shows about 25 letters at a time in the phone's small music line. " +
+                "Adds a second player card on the lock screen.",
+            12f, DIM
+        ).apply { setPadding(0, 0, 0, dp(10)) })
+        aod.addView(switch("Show Google Maps directions in the AOD while navigating", Prefs.navOnAod) {
+            Prefs.navOnAod = it
+            LyricsListenerService.engine?.onNavChanged()
+        })
+        aod.addView(label(
+            "Off: you get a \"Show\" button when a trip starts, for that trip only. " +
+                "You can also add the \"AOD directions\" tile to Quick Settings.",
+            12f, DIM
+        ))
+        col.addView(aod)
+
 
         col.addView(section("Options"))
         val opts = card()

@@ -13,6 +13,15 @@ object Prefs {
     fun init(context: Context) {
         if (!::sp.isInitialized) {
             sp = context.applicationContext.getSharedPreferences("aod_lyrics", Context.MODE_PRIVATE)
+            // 0.8.0: the full lyrics page is the always-on display again; the small line in the
+            // phone's own AOD becomes opt-in. Applied once, so later choices are kept.
+            if (!sp.getBoolean("v8_defaults", false)) {
+                sp.edit()
+                    .putString("page_mode", SHOW_ALWAYS)
+                    .putBoolean("aod_line", false)
+                    .putBoolean("v8_defaults", true)
+                    .apply()
+            }
         }
     }
 
@@ -48,7 +57,7 @@ object Prefs {
      * wake the screen. Off: never (the AOD line is enough).
      */
     var showWhen: String
-        get() = sp.getString("page_mode", SHOW_ON_WAKE) ?: SHOW_ON_WAKE
+        get() = sp.getString("page_mode", SHOW_ALWAYS) ?: SHOW_ALWAYS
         set(v) = sp.edit().putString("page_mode", v).apply()
 
     /**
@@ -56,7 +65,7 @@ object Prefs {
      * second player whose "song title" is the lyric line (see MediaTitleDisplay).
      */
     var aodLine: Boolean
-        get() = sp.getBoolean("aod_line", true)
+        get() = sp.getBoolean("aod_line", false)
         set(v) = sp.edit().putBoolean("aod_line", v).apply()
 
     /** Show Google Maps directions in the AOD line while it navigates. */

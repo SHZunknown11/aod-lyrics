@@ -9,14 +9,13 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
 
 - Follows YouTube Music automatically (song, position, pause, seek) through Android's media sessions.
 - Synced lyrics from [LRCLIB](https://lrclib.net), saved on the phone after the first play.
-- The current lyric line in the phone's own always-on display (tested on ColorOS 16), at the
-  AOD's own low power.
-- Google Maps directions in the AOD while navigating, only when you want them (per-trip Show
+- Full lyrics page as your always-on display: black screen, time and date, a lyrics column
+  that glides up line by line. Nothing is redrawn between lines.
+- Always on (default), or only when you wake the screen; sleep timer; hands back to the phone's
+  own AOD when the phone lies still. Brightness follows the room light.
+- Optional: a short lyric line in the phone's own always-on display (tested on ColorOS 16).
+- Google Maps directions while navigating, only when you want them (per-trip Show
   button, setting or Quick Settings tile).
-- Full lyrics page: black screen, time and date, a left-aligned lyrics column that glides
-  up line by line. Nothing is redrawn between lines.
-- Always on, or only when you wake the screen; sleep timer; hands back to the phone's own AOD
-  when the phone lies still. Brightness follows the room light.
 - Double-tap or swipe up to close; closes on unlock, in a pocket, or when the music stops.
 - Persian and other right-to-left lyrics, with matching across Persian and Latin spellings.
 - Sync lyrics yourself for songs that have none, and share them on LRCLIB.

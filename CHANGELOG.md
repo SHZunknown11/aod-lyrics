@@ -3,6 +3,15 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [0.8.0] - 2026-12-05
+### Changed
+- The full lyrics page is your always-on display again: it appears whenever the screen turns
+  off while music plays (black screen, dimmed to the room, redrawn only when the line changes).
+  Existing installs are switched to this once.
+- The short lyric line in the phone's own AOD is now off by default (it only fits about 25
+  letters and adds a second player card). It can still be turned on in Settings.
+- Settings: "When to show the lyrics page" comes first, with "Always on" at the top.
+
 ## [0.7.0] - 2026-12-05
 ### Added
 - **Lyrics in the phone's real always-on display.** The app gives the system a second player

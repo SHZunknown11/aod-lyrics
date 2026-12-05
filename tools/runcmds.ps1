@@ -1,5 +1,5 @@
 # Runs the adb commands in tools\commands.txt and saves everything to logs\cmd-output.txt.
-# Lines:  <adb args>  |  sleep <seconds>  |  screenshot <name>   (# = comment)
+# Lines:  <adb args>  |  sleep <seconds>  |  screenshot <name>  |  push-to-github   (# = comment)
 $Root = Split-Path -Parent $PSScriptRoot
 $adb  = Join-Path $env:LOCALAPPDATA 'AodLyricsTools\sdk\platform-tools\adb.exe'
 $Logs = Join-Path $Root 'logs'
@@ -11,6 +11,11 @@ foreach ($line in Get-Content (Join-Path $PSScriptRoot 'commands.txt')) {
     if (-not $line -or $line.StartsWith('#')) { continue }
     Write-Host "> $line"
     "`n> $line" | Add-Content $out -Encoding utf8
+    if ($line -eq 'push-to-github') {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'push.ps1') *>&1 |
+            ForEach-Object { "$_" } | Add-Content $out -Encoding utf8
+        continue
+    }
     if ($line -match '^sleep\s+(\d+)') { Start-Sleep -Seconds $Matches[1]; continue }
     if ($line -match '^screenshot\s+(\S+)') {
         & $adb shell screencap -p /sdcard/aod_shot.png | Out-Null
