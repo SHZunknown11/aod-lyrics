@@ -41,11 +41,28 @@ object Prefs {
 
     const val SHOW_ALWAYS = "always"
     const val SHOW_ON_WAKE = "on_wake"
+    const val PAGE_OFF = "off"
 
-    /** Always: the page appears whenever the screen turns off. On wake: only when you wake the screen. */
+    /**
+     * The full lyrics page. Always: appears whenever the screen turns off. On wake: only when you
+     * wake the screen. Off: never (the AOD line is enough).
+     */
     var showWhen: String
-        get() = sp.getString("show_when", SHOW_ALWAYS) ?: SHOW_ALWAYS
-        set(v) = sp.edit().putString("show_when", v).apply()
+        get() = sp.getString("page_mode", SHOW_ON_WAKE) ?: SHOW_ON_WAKE
+        set(v) = sp.edit().putString("page_mode", v).apply()
+
+    /**
+     * The current lyric line in the phone's own always-on display. Works by giving the system a
+     * second player whose "song title" is the lyric line (see MediaTitleDisplay).
+     */
+    var aodLine: Boolean
+        get() = sp.getBoolean("aod_line", true)
+        set(v) = sp.edit().putBoolean("aod_line", v).apply()
+
+    /** Show Google Maps directions in the AOD line while it navigates. */
+    var navOnAod: Boolean
+        get() = sp.getBoolean("nav_on_aod", false)
+        set(v) = sp.edit().putBoolean("nav_on_aod", v).apply()
 
     /** Hand back to the phone's own AOD when the phone lies still for a few minutes. */
     var closeWhenStill: Boolean

@@ -139,6 +139,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
             handler.removeCallbacks(tick)
             LyricsState.nowPlaying = null
             LyricsState.lyrics = null
+            LyricsState.aodSegments = emptyList()
             LyricsState.index = -1
             LyricsState.isPlaying = false
             LyricsState.status = if (c == null) "Waiting for music" else "Waiting for song info"
@@ -178,6 +179,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
         if (art == null) { LyricsState.art = null; LyricsState.accent = DEFAULT_ACCENT }
         LyricsState.nowPlaying = np
         LyricsState.lyrics = null
+            LyricsState.aodSegments = emptyList()
         LyricsState.index = -1
         LyricsState.status = "Finding lyrics…"
         onPlayback()
@@ -189,6 +191,8 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
             if (LyricsState.nowPlaying?.songId != np.songId) return@load // song changed meanwhile
             Log.i(TAG, "Lyrics result: $message (${lyrics?.synced?.size ?: 0} lines)")
             LyricsState.lyrics = lyrics
+            LyricsState.aodSegments = splitForAod(lyrics?.synced.orEmpty())
+            LyricsState.aodIndex = -1
             LyricsState.status = message
             LyricsState.index = -1
             sync(true)
@@ -204,6 +208,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
     fun searchAgain() {
         val np = LyricsState.nowPlaying ?: return
         LyricsState.lyrics = null
+            LyricsState.aodSegments = emptyList()
         LyricsState.index = -1
         LyricsState.status = "Searching again…"
         refreshDisplays()
@@ -235,14 +240,18 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
         }
         val pos = positionMs() + Prefs.offsetFor(np.songId)
         val idx = lines.indexOfLast { it.timeMs <= pos }
-        val changed = idx != LyricsState.index
+        val segs = LyricsState.aodSegments
+        val segIdx = segs.indexOfLast { it.timeMs <= pos }
+        val changed = idx != LyricsState.index || segIdx != LyricsState.aodIndex
         LyricsState.index = idx
+        LyricsState.aodIndex = segIdx
         if (changed || forceRefresh) refreshDisplays()
 
         if (!LyricsState.isPlaying) return
-        val next = lines.getOrNull(idx + 1) ?: return
+        // Wake up for whichever comes first: the next lyric line or the next AOD piece.
+        val nextTime = listOfNotNull(lines.getOrNull(idx + 1)?.timeMs, segs.getOrNull(segIdx + 1)?.timeMs).minOrNull() ?: return
         val speed = controller?.playbackState?.playbackSpeed?.takeIf { it > 0f } ?: 1f
-        val delay = ((next.timeMs - pos) / speed).toLong().coerceAtLeast(30L)
+        val delay = ((nextTime - pos) / speed).toLong().coerceAtLeast(30L)
         handler.postDelayed(tick, delay + 15L)
     }
 
@@ -278,21 +287,24 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
     fun refreshNow() = refreshDisplays()
 
     private fun refreshDisplays() {
-        if (Prefs.displayMode == Prefs.MODE_FAKE_AOD && FakeAodActivity.isShowing()) {
-            // Nobody can see the notification under our page: skip the work.
+        if (FakeAodActivity.isShowing()) {
+            // The lyrics page covers the AOD and lock screen: only the page needs updating.
             LyricsState.changed()
             return
         }
-        if (Prefs.displayMode == Prefs.MODE_MEDIA) {
+        if (Prefs.aodLine || NavState.shown()) {
+            // The player card carries the lyric line (or directions) into the phone's AOD.
             notificationDisplay.clear()
             mediaDisplay.update()
         } else {
-            // Fake AOD mode also keeps the notification, for the normal lock screen.
             mediaDisplay.clear()
             notificationDisplay.update()
         }
         LyricsState.changed()
     }
+
+    /** Google Maps started/stopped navigating, or the next instruction changed. */
+    fun onNavChanged() = refreshDisplays()
 
     private var ourWakeAt = 0L
 
@@ -341,7 +353,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
     }
 
     private fun maybeLaunchFakeAod() {
-        if (Prefs.displayMode != Prefs.MODE_FAKE_AOD) return
+        if (Prefs.showWhen == Prefs.PAGE_OFF) return
         if (!LyricsState.isPlaying || LyricsState.lyrics?.isSynced != true) return
         // The user pressed power while our page was showing: they want the screen really off.
         if (FakeAodActivity.wasJustShowing()) return

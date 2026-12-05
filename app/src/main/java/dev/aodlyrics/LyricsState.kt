@@ -8,6 +8,10 @@ object LyricsState {
     var nowPlaying: NowPlaying? = null
     var lyrics: Lyrics? = null
     var index = -1
+
+    /** The lyrics cut into pieces short enough for the AOD line, and the current piece. */
+    var aodSegments: List<LyricLine> = emptyList()
+    var aodIndex = -1
     var isPlaying = false
     var status = "Waiting for music"
     var art: Bitmap? = null

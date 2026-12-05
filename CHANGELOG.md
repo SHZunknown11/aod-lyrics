@@ -3,6 +3,23 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [0.7.0] - 2026-12-05
+### Added
+- **Lyrics in the phone's real always-on display.** The app gives the system a second player
+  whose "song title" is the current lyric line and keeps it the active player with inaudible
+  silence (no audio focus taken, the music keeps playing). On ColorOS the AOD then shows the
+  lyric line at the AOD's own low power. Long lines are cut into ~24-character pieces timed
+  across the line. On by default.
+- **Google Maps directions in the AOD** while navigating ("200 m  Turn left onto ..."), read
+  from Maps' navigation notification. Off by default; a "Show" button appears when a trip
+  starts (this trip only, or Always), and there is an "AOD directions" Quick Settings tile.
+  Directions also appear on the lyrics page.
+- The lyrics page can be turned off entirely; default is now "when I wake the screen".
+
+### Changed
+- The old "notification / media card / fake AOD" choice is replaced by the AOD line switch
+  plus the lyrics page setting.
+
 ## [0.6.0] - 2026-12-05
 ### Added
 - "When to show the lyrics page": always on, or only when you wake the screen (the phone's
@@ -85,6 +102,7 @@ All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https:/
 - Title cleaning for video-style YouTube titles; per-song timing nudge.
 - Optional, unofficial YouTube Music lyrics fallback (off by default, personal use only).
 
+[0.7.0]: ../../releases/tag/v0.7.0
 [0.6.0]: ../../releases/tag/v0.6.0
 [0.5.0]: ../../releases/tag/v0.5.0
 [0.4.0]: ../../releases/tag/v0.4.0

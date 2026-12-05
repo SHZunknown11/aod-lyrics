@@ -68,6 +68,35 @@ fun estimateTiming(plain: String, durationMs: Long): List<LyricLine> {
     }
 }
 
+/**
+ * The phone's AOD shows about 25 characters of the player line. Longer lyric lines are cut at
+ * word boundaries into pieces that fit, each timed in proportion to its length.
+ */
+fun splitForAod(lines: List<LyricLine>, maxChars: Int = 24): List<LyricLine> {
+    val out = ArrayList<LyricLine>()
+    lines.forEachIndexed { i, line ->
+        val text = line.text.trim()
+        if (text.length <= maxChars) { out += line.copy(text = text); return@forEachIndexed }
+        val chunks = ArrayList<String>()
+        var cur = StringBuilder()
+        for (word in text.split(Regex("\\s+"))) {
+            if (cur.isNotEmpty() && cur.length + 1 + word.length > maxChars) { chunks += cur.toString(); cur = StringBuilder() }
+            if (cur.isNotEmpty()) cur.append(' ')
+            cur.append(word)
+        }
+        if (cur.isNotEmpty()) chunks += cur.toString()
+        val end = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 5000)
+        val span = ((end - line.timeMs) * 0.9).toLong().coerceAtLeast(600L)
+        val total = chunks.sumOf { it.length }.toDouble()
+        var t = line.timeMs.toDouble()
+        for (c in chunks) {
+            out += LyricLine(t.toLong(), c)
+            t += span * c.length / total
+        }
+    }
+    return out
+}
+
 fun sha1(s: String): String =
     MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 

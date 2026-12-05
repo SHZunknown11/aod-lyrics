@@ -77,6 +77,7 @@ class FakeAodActivity : Activity() {
     private lateinit var songTitle: TextView
     private lateinit var songArtist: TextView
     private lateinit var estimateNote: TextView
+    private lateinit var navLine: TextView
 
     private var rows: List<TextView> = emptyList()
     /** For each lyric line: the row that shows it, or -1 for blank (instrumental) lines. */
@@ -241,6 +242,19 @@ class FakeAodActivity : Activity() {
             ellipsize = TextUtils.TruncateAt.END
         }
 
+        // Google Maps directions, when shown: one bold line under the date.
+        navLine = TextView(this).apply {
+            textSize = 20f
+            typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+            setTextColor(white(0.92f))
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setPadding(0, dp(18), 0, 0)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
+
         estimateNote = TextView(this).apply {
             text = "Approximate timing"
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START // follow the page side, not the script
@@ -257,6 +271,7 @@ class FakeAodActivity : Activity() {
             addView(clock)
             addView(date)
             addView(note)
+            addView(navLine)
             addView(lyricsArea, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(36); bottomMargin = dp(24) })
             addView(songTitle)
             addView(songArtist)
@@ -294,6 +309,10 @@ class FakeAodActivity : Activity() {
             songTitle.text = np.title
             songArtist.text = np.artist
         }
+        val nav = if (NavState.shown()) "${NavState.title}  ${NavState.text}".trim() else ""
+        if (navLine.text.toString() != nav) navLine.text = nav
+        navLine.visibility = if (nav.isEmpty()) View.GONE else View.VISIBLE
+
         val lyrics = LyricsState.lyrics
         if (lyrics !== shownLyrics) {
             shownLyrics = lyrics

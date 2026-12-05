@@ -60,7 +60,6 @@ class MainActivity : Activity() {
     private lateinit var coverView: ImageView
     private lateinit var progressBar: ProgressBar
     private var userScrolledAt = 0L
-    private val modeButtons = mutableMapOf<String, RadioButton>()
     private lateinit var lyricsScroll: ScrollView
     private lateinit var lyricsBox: LinearLayout
     private var renderedLyrics: Lyrics? = null
@@ -165,7 +164,6 @@ class MainActivity : Activity() {
         super.onResume()
         LyricsState.addListener(stateListener)
         renderState()
-        modeButtons[Prefs.displayMode]?.isChecked = true
         handler.post(ticker)
     }
 
@@ -377,46 +375,38 @@ class MainActivity : Activity() {
         ).apply { setPadding(0, dp(8), 0, 0) })
         col.addView(setup)
 
-        col.addView(section("Show lyrics on the lock screen as"))
-        val modes = card()
-        val group = RadioGroup(this)
-        val options = listOf(
-            Triple(Prefs.MODE_NOTIFICATION, "Notification",
-                "Lowest battery. Line appears as a silent notification. Shows on AOD only if ColorOS shows notification text there."),
-            Triple(Prefs.MODE_MEDIA, "Media player card",
-                "The line becomes the 'song title' of a second player card. Might replace YouTube Music's card on AOD."),
-            Triple(Prefs.MODE_FAKE_AOD, "Fake AOD",
-                "Black, dim lyrics page when the screen turns off. Works on any phone but keeps the screen awake (more battery)."),
-        )
-        options.forEachIndexed { i, (mode, name, desc) ->
-            group.addView(RadioButton(this).also { modeButtons[mode] = it }.apply {
-                id = 1000 + i
-                text = name
-                textSize = 16f
-                setTextColor(TEXT)
-                buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
-                isChecked = Prefs.displayMode == mode
-                setOnClickListener {
-                    Prefs.displayMode = mode
-                    LyricsListenerService.engine?.onSettingsChanged()
-                    if (mode == Prefs.MODE_FAKE_AOD && !canUseFullScreen()) {
-                        toast("Also tap \"Allow full-screen alerts\" in Setup")
-                    }
-                }
-            })
-            group.addView(label(desc, 12f, DIM).apply { setPadding(dp(32), 0, 0, dp(10)) })
-        }
-        modes.addView(group)
-        col.addView(modes)
+        col.addView(section("Always-on display"))
+        val aod = card()
+        aod.addView(switch("Show the current lyric line in your phone's AOD", Prefs.aodLine) {
+            Prefs.aodLine = it
+            LyricsListenerService.engine?.refreshNow()
+        })
+        aod.addView(label(
+            "Uses your phone's own AOD, so it costs almost no battery. Long lines are shown in short pieces. " +
+                "A second player card with the lyric appears on the lock screen; its buttons control your music.",
+            12f, DIM
+        ).apply { setPadding(0, 0, 0, dp(10)) })
+        aod.addView(switch("Show Google Maps directions in the AOD while navigating", Prefs.navOnAod) {
+            Prefs.navOnAod = it
+            LyricsListenerService.engine?.onNavChanged()
+        })
+        aod.addView(label(
+            "Off: you get a \"Show\" button when a trip starts, for that trip only. " +
+                "You can also add the \"AOD directions\" tile to Quick Settings.",
+            12f, DIM
+        ))
+        col.addView(aod)
 
         col.addView(section("When to show the lyrics page"))
         val whenCard = card()
         val whenGroup = RadioGroup(this)
         listOf(
+            Triple(Prefs.PAGE_OFF, "Off",
+                "Only the line in your phone's AOD."),
             Triple(Prefs.SHOW_ALWAYS, "Always on",
-                "Appears whenever the screen turns off and stays while music plays. Uses the most battery."),
-            Triple(Prefs.SHOW_ON_WAKE, "Only when I wake the screen",
-                "Your phone's own AOD stays up; the lyrics appear when you tap or press power, then the screen turns off as usual. Uses the least battery."),
+                "Replaces your phone's AOD whenever the screen turns off and stays while music plays. Uses the most battery."),
+            Triple(Prefs.SHOW_ON_WAKE, "When I wake the screen",
+                "The full lyrics page appears when you tap the screen or press power, then the screen turns off as usual."),
         ).forEachIndexed { i, (mode, name, desc) ->
             whenGroup.addView(RadioButton(this).apply {
                 id = 2000 + i

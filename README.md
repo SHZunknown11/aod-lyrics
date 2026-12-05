@@ -9,7 +9,11 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
 
 - Follows YouTube Music automatically (song, position, pause, seek) through Android's media sessions.
 - Synced lyrics from [LRCLIB](https://lrclib.net), saved on the phone after the first play.
-- Lock-screen lyrics page: black screen, time and date, a left-aligned lyrics column that glides
+- The current lyric line in the phone's own always-on display (tested on ColorOS 16), at the
+  AOD's own low power.
+- Google Maps directions in the AOD while navigating, only when you want them (per-trip Show
+  button, setting or Quick Settings tile).
+- Full lyrics page: black screen, time and date, a left-aligned lyrics column that glides
   up line by line. Nothing is redrawn between lines.
 - Always on, or only when you wake the screen; sleep timer; hands back to the phone's own AOD
   when the phone lies still. Brightness follows the room light.
@@ -35,7 +39,8 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
 | `LrcParser.kt` | Reads `[mm:ss.xx]` synced lyrics |
 | `FakeAodActivity.kt` | The lock-screen lyrics page |
 | `AodViews.kt` | Picks a colour from the album art for the notification |
-| `Displays.kt` | Notification and media-card display methods |
+| `Displays.kt` | The AOD line (second player + silent audio) and the notification fallback |
+| `NavState.kt`, `NavViews.kt` | Google Maps directions: reader, Show prompt, Quick Settings tile |
 | `MainActivity.kt` | Lyrics and Settings screens |
 | `DebugReceiver.kt` | USB-only test hook (DUMP permission) |
 
