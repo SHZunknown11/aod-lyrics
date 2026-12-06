@@ -3,6 +3,26 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [0.9.0] - 2026-12-06
+### Added
+- Directions on the lyrics page while Google Maps navigates: the top half shows the next turn
+  (Google Maps' own arrow, distance and instruction) over a tilted, driver's-eye road map drawn
+  only as edges on black; lyrics move to the bottom half. Without music the map fills the page.
+- The map: your road in white edges with a thin route line down the middle that curves into
+  the next turn with an arrowhead; other main roads in grey, small lanes faint, driveways and
+  parking lanes left out. Street and place names written along the roads. Your position as an
+  outlined arrow in a circle, and a speedometer.
+- Road data comes from OpenStreetMap, about once per 300 m of new ground, and up to 30 areas
+  are kept on the phone so familiar roads need no network. Location is the one Google Maps
+  already gets (passive), so the map never turns on GPS by itself.
+- Allow location in Settings > Directions (only needed for the map).
+
+### Changed
+- Installed builds are now optimized release builds (smaller, faster, less battery).
+- The map is drawn into its own layer and only when you have moved a few metres or turned;
+  roads are pre-shaped once per download and only the part in view is drawn.
+- "No lyrics found" now replaces "Finding lyrics..." on the page instead of staying stuck.
+
 ## [0.8.0] - 2026-12-05
 ### Changed
 - The full lyrics page is your always-on display again: it appears whenever the screen turns

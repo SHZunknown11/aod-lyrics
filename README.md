@@ -15,7 +15,8 @@ Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 P
   own AOD when the phone lies still. Brightness follows the room light.
 - Optional: a short lyric line in the phone's own always-on display (tested on ColorOS 16).
 - Google Maps directions while navigating, only when you want them (per-trip Show
-  button, setting or Quick Settings tile).
+  button, setting or Quick Settings tile): the next turn over a tilted road map drawn only as
+  edges on black, with street names, a route line and a speedometer; lyrics below.
 - Double-tap or swipe up to close; closes on unlock, in a pocket, or when the music stops.
 - Persian and other right-to-left lyrics, with matching across Persian and Latin spellings.
 - Sync lyrics yourself for songs that have none, and share them on LRCLIB.

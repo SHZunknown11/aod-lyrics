@@ -25,7 +25,7 @@ object NavReader {
     }
 
     fun onPosted(ctx: Context, sbn: StatusBarNotification) {
-        if (!isNav(sbn)) return
+        if (!isNav(sbn) || SimDrive.active) return
         val e = sbn.notification.extras
         val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = (e.getCharSequence(Notification.EXTRA_TEXT) ?: e.getCharSequence(Notification.EXTRA_BIG_TEXT))
@@ -36,18 +36,33 @@ object NavReader {
         NavState.key = sbn.key
         NavState.title = title
         NavState.text = text
+        NavState.eta = e.getString(Notification.EXTRA_SUB_TEXT)
+            ?: e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
+        val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        NavState.remainingM = if (max > 0) max - e.getInt(Notification.EXTRA_PROGRESS, 0) else -1
+        NavState.arrow = runCatching {
+            val icon = e.getParcelable(Notification.EXTRA_LARGE_ICON, Icon::class.java)
+            icon?.loadDrawable(ctx)?.let { d ->
+                val size = 144
+                android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+                    d.setBounds(0, 0, size, size)
+                    d.setTintList(null)
+                    d.draw(android.graphics.Canvas(b))
+                }
+            }
+        }.getOrNull()
         if (started && !Prefs.navOnAod && !NavState.promptedThisTrip) prompt(ctx)
         LyricsListenerService.engine?.onNavChanged()
     }
 
     fun onRemoved(ctx: Context, sbn: StatusBarNotification) {
-        if (sbn.key != NavState.key) return
+        if (sbn.key != NavState.key || SimDrive.active) return
         NavState.end()
         ctx.getSystemService(NotificationManager::class.java).cancel(PROMPT_ID)
         LyricsListenerService.engine?.onNavChanged()
     }
 
-    /** "Show directions in your AOD?" with Show (this trip) and Always buttons. Nothing shows unless tapped. */
+    /** "Show directions on the lock screen?" with Show (this trip) and Always buttons. Nothing shows unless tapped. */
     private fun prompt(ctx: Context) {
         NavState.promptedThisTrip = true
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -67,8 +82,8 @@ object NavReader {
         ).build()
         val n = Notification.Builder(ctx, PROMPT_CHANNEL)
             .setSmallIcon(R.drawable.ic_nav)
-            .setContentTitle("Show directions in your AOD?")
-            .setContentText("Only for this trip, unless you choose Always.")
+            .setContentTitle("Show directions on the lock screen?")
+            .setContentText("A road map and the next turn, above your lyrics. Only for this trip, unless you choose Always.")
             .addAction(action("Show", NavActionReceiver.SHOW, 1))
             .addAction(action("Always", NavActionReceiver.ALWAYS, 2))
             .setAutoCancel(true)

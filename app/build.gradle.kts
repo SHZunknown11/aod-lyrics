@@ -23,7 +23,13 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Optimized and shrunk: the app runs leaner on the phone than a debug build.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Signed with the local debug key, so it installs over a debug build without losing
+            // settings, saved lyrics or permissions. (No Play Store upload key needed.)
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

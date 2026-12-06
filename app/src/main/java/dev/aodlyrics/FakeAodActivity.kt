@@ -6,7 +6,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
@@ -29,6 +36,7 @@ import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.animation.ObjectAnimator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextClock
@@ -77,12 +85,23 @@ class FakeAodActivity : Activity() {
     private lateinit var songTitle: TextView
     private lateinit var songArtist: TextView
     private lateinit var estimateNote: TextView
-    private lateinit var navLine: TextView
+    private lateinit var header: LinearLayout
+    private lateinit var lyricsArea: FrameLayout
+    private lateinit var navPanel: LinearLayout
+    private lateinit var navArrow: ImageView
+    private lateinit var navTitle: TextView
+    private lateinit var navDetail: TextView
+    private lateinit var navEta: TextView
+    private lateinit var navStatus: TextView
+    private lateinit var map: RoadMapView
+    private var navShown = false
+    private var music = true
 
     private var rows: List<TextView> = emptyList()
     /** For each lyric line: the row that shows it, or -1 for blank (instrumental) lines. */
     private var rowOfLine = IntArray(0)
     private var shownLyrics: Lyrics? = null
+    private var shownStatus: String? = null
     private var shownSongId: String? = null
     private var shownIndex = Int.MIN_VALUE
     private var pausedSince = 0L
@@ -133,6 +152,7 @@ class FakeAodActivity : Activity() {
         // the screen back on every time the page resumes, so the power button couldn't switch it off.
         handler.postDelayed({ setTurnScreenOn(false) }, 1000)
         LyricsState.addListener(stateListener)
+        navShown = !NavState.shown() // force renderNav() to set the panel up for this resume
         render(animate = false)
         handler.postDelayed(burnInShift, 60_000)
         handler.post(watchdog)
@@ -146,6 +166,7 @@ class FakeAodActivity : Activity() {
         LyricsState.removeListener(stateListener)
         handler.removeCallbacksAndMessages(null)
         stopProximity()
+        stopLocation()
         LyricsListenerService.engine?.refreshNow()
         // Screen went off while we were showing = power button pressed on purpose.
         if (!getSystemService(PowerManager::class.java).isInteractive) finish()
@@ -217,7 +238,7 @@ class FakeAodActivity : Activity() {
         }
         // Soft top and bottom edges: two fixed black-to-clear strips over the lyrics. Much cheaper
         // than a scroll view fading edge, which repaints the whole area off-screen every frame.
-        val lyricsArea = FrameLayout(this).apply {
+        lyricsArea = FrameLayout(this).apply {
             addView(viewport, FrameLayout.LayoutParams(-1, -1))
             addView(fade(GradientDrawable.Orientation.TOP_BOTTOM), FrameLayout.LayoutParams(-1, dp(48), android.view.Gravity.TOP))
             addView(fade(GradientDrawable.Orientation.BOTTOM_TOP), FrameLayout.LayoutParams(-1, dp(72), android.view.Gravity.BOTTOM))
@@ -242,18 +263,8 @@ class FakeAodActivity : Activity() {
             ellipsize = TextUtils.TruncateAt.END
         }
 
-        // Google Maps directions, when shown: one bold line under the date.
-        navLine = TextView(this).apply {
-            textSize = 20f
-            typeface = Typeface.create(Typeface.DEFAULT, 700, false)
-            setTextColor(white(0.92f))
-            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            setPadding(0, dp(18), 0, 0)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            visibility = View.GONE
-        }
+        // Google Maps directions, when shown: the top half of the page.
+        navPanel = buildNavPanel(regular)
 
         estimateNote = TextView(this).apply {
             text = "Approximate timing"
@@ -268,10 +279,14 @@ class FakeAodActivity : Activity() {
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(side, dp(64), side, dp(40))
-            addView(clock)
-            addView(date)
-            addView(note)
-            addView(navLine)
+            header = LinearLayout(this@FakeAodActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(clock)
+                addView(date)
+                addView(note)
+            }
+            addView(header)
+            addView(navPanel, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(lyricsArea, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(36); bottomMargin = dp(24) })
             addView(songTitle)
             addView(songArtist)
@@ -303,19 +318,29 @@ class FakeAodActivity : Activity() {
     // ---- Rendering ---------------------------------------------------------------------------
 
     private fun render(animate: Boolean) {
-        val np = LyricsState.nowPlaying ?: run { finish(); return }
+        val np = LyricsState.nowPlaying
+        if (np == null && !NavState.shown()) { finish(); return }
+        renderNav()
+        val hasMusic = np != null
+        if (hasMusic != music) {
+            music = hasMusic
+            val v = if (hasMusic) View.VISIBLE else View.GONE
+            lyricsArea.visibility = v
+            songTitle.visibility = v
+            songArtist.visibility = v
+        }
+        if (np == null) return
         if (np.songId != shownSongId) {
             shownSongId = np.songId
             songTitle.text = np.title
             songArtist.text = np.artist
         }
-        val nav = if (NavState.shown()) "${NavState.title}  ${NavState.text}".trim() else ""
-        if (navLine.text.toString() != nav) navLine.text = nav
-        navLine.visibility = if (nav.isEmpty()) View.GONE else View.VISIBLE
 
         val lyrics = LyricsState.lyrics
-        if (lyrics !== shownLyrics) {
+        // Rebuild for new lyrics, or for a new message while there are none ("No lyrics found").
+        if (lyrics !== shownLyrics || (lyrics == null && LyricsState.status != shownStatus)) {
             shownLyrics = lyrics
+            shownStatus = LyricsState.status
             estimateNote.visibility = if (lyrics?.estimated == true) View.VISIBLE else View.GONE
             buildSheet(lyrics)
             shownIndex = Int.MIN_VALUE
@@ -368,6 +393,7 @@ class FakeAodActivity : Activity() {
             }.also { sheet.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         }
         rows = list
+        android.util.Log.i("AodLyrics", "Page: ${list.size} lyric rows (rtl=$rtl)")
     }
 
     /**
@@ -429,6 +455,188 @@ class FakeAodActivity : Activity() {
         else -> 0f
     }
 
+    // ---- Directions --------------------------------------------------------------------------
+    //
+    //   [arrow]  Turn left onto Landran Rd        <- from Google Maps' notification
+    //            toward Kharar
+    //   ┌──────────────────────────────┐
+    //   │   road outlines, heading up  │          <- RoadMapView
+    //   │              ^               │
+    //   └──────────────────────────────┘
+    //   4:31          Arrive 4:35 PM  1.9 km
+    //   ---------------------------------
+    //   lyrics (bottom half)
+
+    private fun buildNavPanel(regular: Typeface): LinearLayout {
+        val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+        navArrow = ImageView(this).apply {
+            colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        navTitle = TextView(this).apply {
+            textSize = 22f
+            typeface = bold
+            setTextColor(white(0.95f))
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        navDetail = TextView(this).apply {
+            textSize = 15f
+            typeface = regular
+            setTextColor(white(0.5f))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val words = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(navTitle)
+            addView(navDetail)
+        }
+        val turnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(navArrow, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(16) })
+            addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        map = RoadMapView(this)
+        navStatus = TextView(this).apply {
+            textSize = 13f
+            typeface = regular
+            setTextColor(white(0.4f))
+            gravity = android.view.Gravity.CENTER
+        }
+        val mapBox = FrameLayout(this).apply {
+            addView(map, FrameLayout.LayoutParams(-1, -1))
+            addView(navStatus, FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER))
+        }
+        val clock = TextClock(this).apply {
+            format12Hour = "h:mm"
+            format24Hour = "HH:mm"
+            textSize = 15f
+            typeface = regular
+            setTextColor(white(0.7f))
+            fontFeatureSettings = "tnum"
+        }
+        navEta = TextView(this).apply {
+            textSize = 15f
+            typeface = regular
+            setTextColor(white(0.5f))
+            gravity = android.view.Gravity.END
+        }
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(clock, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(navEta)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR // directions read left to right even for a Persian song
+            visibility = View.GONE
+            addView(turnRow)
+            addView(mapBox, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12); bottomMargin = dp(8) })
+            addView(footer)
+        }
+    }
+
+    /** Shows or hides the directions half and fills it from [NavState]. */
+    private fun renderNav() {
+        val shown = NavState.shown()
+        if (shown != navShown) {
+            navShown = shown
+            navPanel.visibility = if (shown) View.VISIBLE else View.GONE
+            header.visibility = if (shown) View.GONE else View.VISIBLE
+            (lyricsArea.layoutParams as LinearLayout.LayoutParams).topMargin = if (shown) dp(16) else dp(36)
+            // Map half a little taller than the lyrics half: it holds the turn text and footer too.
+            (navPanel.layoutParams as LinearLayout.LayoutParams).weight = 1.25f
+            content.setPadding(content.paddingLeft, if (shown) dp(36) else dp(64), content.paddingRight, content.paddingBottom)
+            lyricsArea.requestLayout()
+            if (shown) startLocation() else stopLocation()
+            if (rows.isNotEmpty()) viewport.post { place(LyricsState.index, animate = false) }
+        }
+        if (!shown) return
+        if (navTitle.text.toString() != NavState.title) navTitle.text = NavState.title
+        val detail = NavState.text
+        if (navDetail.text.toString() != detail) navDetail.text = detail
+        navDetail.visibility = if (detail.isBlank()) View.GONE else View.VISIBLE
+        NavState.arrow.let { if (navArrow.tag !== it) { navArrow.setImageBitmap(it); navArrow.tag = it } }
+        navArrow.visibility = if (NavState.arrow == null) View.GONE else View.VISIBLE
+        val left = NavState.remainingM.takeIf { it >= 0 }?.let { formatDistance(it) }.orEmpty()
+        val eta = listOf(NavState.eta, left).filter { it.isNotBlank() }.joinToString("   ")
+        if (navEta.text.toString() != eta) navEta.text = eta
+        map.setTurn(NavState.turnDistanceM(), NavState.turnAngle(), NavState.street())
+        updateMapStatus()
+    }
+
+    private fun formatDistance(m: Int) =
+        if (m >= 1000) String.format(java.util.Locale.US, "%.1f km", m / 1000f) else "$m m"
+
+    private fun updateMapStatus() {
+        val text = when {
+            !hasLocationPermission() -> "Allow location for AOD Lyrics to see the map"
+            !map.hasLocation() -> "Waiting for location"
+            RoadData.roads.isEmpty() -> "Loading roads"
+            else -> ""
+        }
+        if (navStatus.text.toString() != text) navStatus.text = text
+    }
+
+    private fun hasLocationPermission() =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private var locationManager: LocationManager? = null
+    private var lastFix: Location? = null
+    private val roadsLoaded: () -> Unit = { updateMapStatus() }
+
+    /**
+     * Location from the "passive" provider: the fixes Google Maps is already getting for its own
+     * navigation. This page never turns on GPS itself, so the map costs no extra GPS power.
+     */
+    @Suppress("MissingPermission")
+    private fun startLocation() {
+        if (!hasLocationPermission() || locationManager != null) return
+        RoadData.init(this)
+        val lm = getSystemService(LocationManager::class.java) ?: return
+        locationManager = lm
+        RoadData.addListener(roadsLoaded)
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+        }
+        providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.elapsedRealtimeNanos }
+            ?.let { onFix(it) }
+        runCatching {
+            lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 1000L, 2f, locationListener, Looper.getMainLooper())
+        }
+        SimDrive.listener = { onFix(it) }
+    }
+
+    private fun stopLocation() {
+        SimDrive.listener = null
+        locationManager?.removeUpdates(locationListener)
+        locationManager = null
+        RoadData.removeListener(roadsLoaded)
+    }
+
+    // Real fixes are ignored during a test drive.
+    private val locationListener = LocationListener { if (!SimDrive.active) onFix(it) }
+
+    private fun onFix(loc: Location) {
+        val prev = lastFix
+        // Heading: from the fix when moving; otherwise from the last two fixes; else keep the old one.
+        val bearing = when {
+            loc.hasBearing() && loc.hasSpeed() && loc.speed > 1.5f -> loc.bearing
+            prev != null && prev.distanceTo(loc) > 8f -> prev.bearingTo(loc).let { (it + 360f) % 360f }
+            else -> null
+        }
+        if (prev == null || bearing != null || prev.distanceTo(loc) > 8f) lastFix = loc
+        map.setLocation(loc.latitude, loc.longitude, bearing, if (loc.hasSpeed()) loc.speed else 0f)
+        updateMapStatus()
+    }
+
     // ---- Background jobs ---------------------------------------------------------------------
 
     /** Move everything by a few pixels once a minute so nothing burns into the OLED. */
@@ -448,6 +656,7 @@ class FakeAodActivity : Activity() {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
             when {
+                NavState.shown() -> pausedSince = 0L // directions keep the page up
                 LyricsState.nowPlaying == null -> { close(); return }
                 LyricsListenerService.engine?.sleepTimerExpired() == true -> { close(stayAway = true); return }
                 alwaysOn && Prefs.closeWhenStill && now - lastMovedAt > STILL_MS -> { close(stayAway = true); return }

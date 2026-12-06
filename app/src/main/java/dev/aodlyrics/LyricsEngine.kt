@@ -292,7 +292,8 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
             LyricsState.changed()
             return
         }
-        if (Prefs.aodLine || NavState.shown()) {
+        // Directions go on the lyrics page; the AOD line carries them only when that page is off.
+        if (Prefs.aodLine || (NavState.shown() && Prefs.showWhen == Prefs.PAGE_OFF)) {
             // The player card carries the lyric line (or directions) into the phone's AOD.
             notificationDisplay.clear()
             mediaDisplay.update()
@@ -354,7 +355,8 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
 
     private fun maybeLaunchFakeAod() {
         if (Prefs.showWhen == Prefs.PAGE_OFF) return
-        if (!LyricsState.isPlaying || LyricsState.lyrics?.isSynced != true) return
+        val music = LyricsState.isPlaying && LyricsState.lyrics?.isSynced == true
+        if (!music && !NavState.shown()) return // directions alone are enough to show the page
         // The user pressed power while our page was showing: they want the screen really off.
         if (FakeAodActivity.wasJustShowing()) return
         if (suppressed || sleepTimerExpired()) return

@@ -66,6 +66,15 @@ class DebugReceiver : BroadcastReceiver() {
             engine?.onNavChanged()
         }
         if (intent.getBooleanExtra("nav_end", false)) { NavState.end(); engine?.onNavChanged() }
+        if (intent.hasExtra("map_mode")) RoadMapView.debugMode = intent.getIntExtra("map_mode", 0)
+        if (intent.hasExtra("map_log")) RoadMapView.logFrames = intent.getBooleanExtra("map_log", false)
+        // Test drive along the downloaded streets: --ez sim_drive true [--ef sim_kmh 50]
+        var sim = ""
+        if (intent.hasExtra("sim_drive")) {
+            sim = if (intent.getBooleanExtra("sim_drive", false)) {
+                SimDrive.start(intent.getFloatExtra("sim_kmh", 32f)).also { engine?.onNavChanged() }
+            } else { SimDrive.stop(); "stopped" }
+        }
         if (intent.getBooleanExtra("repeat_one", false)) engine?.setRepeatOne()
         if (intent.getBooleanExtra("play", false)) engine?.controller?.transportControls?.play()
         if (intent.getBooleanExtra("pause", false)) engine?.controller?.transportControls?.pause()
@@ -73,7 +82,7 @@ class DebugReceiver : BroadcastReceiver() {
         if (intent.getBooleanExtra("search_again", false)) engine?.searchAgain()
         val np = LyricsState.nowPlaying
         val l = LyricsState.lyrics
-        val report = "engine=${engine != null} aodLine=${Prefs.aodLine} page=${Prefs.showWhen} nav=${NavState.shown()} aodPiece='${LyricsState.aodSegments.getOrNull(LyricsState.aodIndex)?.text}' suppressed=${LyricsEngine.suppressed} player=${np?.packageName} " +
+        val report = "sim='$sim' simActive=${SimDrive.active} roads=${RoadData.roads.size} navTitle='${NavState.title}' navText='${NavState.text}' " + "engine=${engine != null} aodLine=${Prefs.aodLine} page=${Prefs.showWhen} nav=${NavState.shown()} aodPiece='${LyricsState.aodSegments.getOrNull(LyricsState.aodIndex)?.text}' suppressed=${LyricsEngine.suppressed} player=${np?.packageName} " +
             "song='${np?.title}' artist='${np?.artist}' durMs=${np?.durationMs} playing=${LyricsState.isPlaying} " +
             "line=${LyricsState.index}/${l?.synced?.size ?: 0} source=${l?.source} estimated=${l?.estimated} " +
             "status='${LyricsState.status}' current='${LyricsState.currentLine}'"

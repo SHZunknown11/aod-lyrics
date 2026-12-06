@@ -14,12 +14,13 @@ object Http {
         method: String = "GET",
         body: String? = null,
         headers: Map<String, String> = emptyMap(),
+        readTimeoutMs: Int = 12_000,
     ): Response {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 8_000
-            conn.readTimeout = 12_000
+            conn.readTimeout = readTimeoutMs
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
             if (body != null) {
                 conn.doOutput = true

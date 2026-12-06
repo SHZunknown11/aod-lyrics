@@ -25,13 +25,13 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Build APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
 
       - name: Name the APK after the version
         id: apk
         run: |
           VERSION=$(grep '^VERSION_NAME=' version.properties | cut -d= -f2)
-          cp app/build/outputs/apk/debug/app-debug.apk "AodLyrics-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "AodLyrics-$VERSION.apk"
           echo "file=AodLyrics-$VERSION.apk" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 

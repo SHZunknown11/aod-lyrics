@@ -103,11 +103,11 @@ if (-not (Test-Path $gradle)) {
 Step "Building the app (first build downloads libraries, a few minutes)"
 $buildLog = Join-Path $Logs 'build-log.txt'
 $ErrorActionPreference = 'Continue'
-& $gradle -p $Root assembleDebug --console=plain --no-daemon 2>&1 | Tee-Object -FilePath $buildLog
+& $gradle -p $Root assembleRelease --console=plain --no-daemon 2>&1 | Tee-Object -FilePath $buildLog
 $buildExit = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($buildExit -ne 0) { Fail "Build failed. Details: logs\build-log.txt" }
-$apk = Join-Path $Root 'app\build\outputs\apk\debug\app-debug.apk'
+$apk = Join-Path $Root 'app\build\outputs\apk\release\app-release.apk'
 Copy-Item $apk (Join-Path $Root 'AodLyrics.apk') -Force
 Write-Host "    built: $apk" -ForegroundColor Green
 
