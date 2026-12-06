@@ -3,6 +3,19 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [0.9.3] - 2026-12-06
+### Added
+- In-app updates: when a newer version is published, the app shows an "Update available" card that
+  opens the download; you tap Install. Lets the developer ship small updates without an app store.
+- Remote settings file (config.json in the repo): change a shown notice, the latest-version number,
+  or feature switches without building a new app. Phones pick it up within a day.
+- Opt-in diagnostics: anonymous problem reports (app version, phone model, Android version, language
+  and country, timezone, and the app's own error log) sent to the developer, asked once on first
+  launch and toggleable in Settings. A crash is reported by itself on the next launch; "Report a
+  problem" sends one any time. No GPS location, no accounts, nothing that identifies the person.
+- A Cloudflare Worker (in server/) that forwards reports to the developer on Telegram, with a
+  one-time setup guide.
+
 ## [0.9.1] - 2026-12-06
 ### Added
 - Download link that always gives the newest version, with a QR code, in the README.

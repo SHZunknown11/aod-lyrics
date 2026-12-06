@@ -42,6 +42,8 @@ class MainActivity : Activity() {
         val TEXT = Color.parseColor("#EDEDF2")
         val DIM = Color.parseColor("#8A8A99")
         val FAINT = Color.parseColor("#55555F")
+        const val REQ_BACKUP = 41
+        const val REQ_RESTORE = 42
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -68,6 +70,7 @@ class MainActivity : Activity() {
 
     // Settings page
     private lateinit var setupText: TextView
+    private lateinit var topNotices: LinearLayout
 
     private val stateListener: () -> Unit = { renderState() }
     private val ticker = object : Runnable {
@@ -124,6 +127,29 @@ class MainActivity : Activity() {
 
         showTab(lyrics = hasNotificationAccess())
         applyDebugExtras(intent)
+        maybeAskDiagnostics()
+    }
+
+    /** Asked once: may the app send anonymous problem reports to the developer? */
+    private fun maybeAskDiagnostics() {
+        if (Prefs.diagnosticsAsked) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Help improve AOD Lyrics?")
+            .setMessage(
+                "The app can send the developer anonymous reports when something goes wrong: the app " +
+                    "version, your phone model, Android version, and your language and country (so lyrics " +
+                    "and languages get prioritised), plus the app's own error log.\n\n" +
+                    "No location, no contacts, no account, nothing that identifies you. You can change " +
+                    "this any time in Settings.",
+            )
+            .setPositiveButton("Send reports") { _, _ ->
+                Prefs.diagnosticsAsked = true; Prefs.diagnosticsOptIn = true; refreshNotices()
+            }
+            .setNegativeButton("No thanks") { _, _ ->
+                Prefs.diagnosticsAsked = true; Prefs.diagnosticsOptIn = false
+            }
+            .setCancelable(false)
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -168,6 +194,7 @@ class MainActivity : Activity() {
         super.onResume()
         LyricsState.addListener(stateListener)
         renderState()
+        refreshNotices()
         handler.post(ticker)
     }
 
@@ -362,6 +389,10 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(4), dp(16), dp(40))
         }
 
+        // A notice from the developer and an "update available" card appear here when there are any.
+        topNotices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(topNotices)
+
         col.addView(section("Setup"))
         val setup = card()
         setupText = label("", 14f, TEXT).apply { setLineSpacing(dp(4).toFloat(), 1f) }
@@ -517,15 +548,46 @@ class MainActivity : Activity() {
         })
         col.addView(opts)
 
+        col.addView(section("Diagnostics"))
+        val diag = card()
+        diag.addView(switch("Send anonymous problem reports to the developer", Prefs.diagnosticsOptIn) {
+            Prefs.diagnosticsOptIn = it; Prefs.diagnosticsAsked = true
+        })
+        diag.addView(label(
+            "Sends the app version, your phone model, Android version, language and country, and the " +
+                "app's error log — only when something goes wrong. No location, no account, nothing " +
+                "that identifies you.", 12f, DIM
+        ).apply { setPadding(0, 0, 0, dp(10)) })
+        diag.addView(button("Report a problem now") { reportProblem() })
+        col.addView(diag)
+
         col.addView(section("Saved lyrics"))
         val storage = card()
+        storage.addView(button("Back up settings and lyrics") {
+            runCatching {
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_TITLE, "AodLyrics-backup.zip")
+                }, REQ_BACKUP)
+            }
+        })
+        storage.addView(button("Restore from a backup") {
+            runCatching {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }, REQ_RESTORE)
+            }
+        })
         storage.addView(button("Delete all saved lyrics") {
             LyricsRepository.clearCache(this)
             toast("Saved lyrics deleted")
         })
         storage.addView(label(
             "Lyrics come from LRCLIB (lrclib.net), a free community database, and are saved on this " +
-                "phone after the first play. For personal use only.", 12f, DIM
+                "phone after the first play. For personal use only. A backup holds your settings, " +
+                "saved lyrics (including ones you synced) and saved map areas, for a new phone or a reinstall.", 12f, DIM
         ).apply { setPadding(0, dp(8), 0, 0) })
         col.addView(storage)
 
@@ -623,6 +685,78 @@ class MainActivity : Activity() {
 
     private fun openAppSettings() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    }
+
+    // ---- Backup -------------------------------------------------------------------------------
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        Thread {
+            val msg = runCatching {
+                when (requestCode) {
+                    REQ_BACKUP -> contentResolver.openOutputStream(uri)!!.use { "Backed up ${Backup.export(this, it)} files" }
+                    REQ_RESTORE -> contentResolver.openInputStream(uri)!!.use { "Restored ${Backup.import(this, it)} files" }
+                    else -> null
+                }
+            }.getOrElse { "That didn't work: ${it.message}" } ?: return@Thread
+            runOnUiThread {
+                toast(msg)
+                if (requestCode == REQ_RESTORE) { LyricsListenerService.engine?.onSettingsChanged(); recreate() }
+            }
+        }.start()
+    }
+
+    // ---- Notices: developer message and update available -------------------------------------
+
+    private fun refreshNotices() {
+        if (!::topNotices.isInitialized) return
+        topNotices.removeAllViews()
+        val banner = RemoteConfig.banner
+        if (banner.isNotBlank()) {
+            val c = card()
+            c.addView(label(banner, 14f, TEXT))
+            topNotices.addView(c)
+        }
+        val update = UpdateChecker.available(this) ?: return
+        val c = card()
+        c.addView(label("Update available: ${update.versionName}", 16f, ACCENT, bold = true))
+        if (update.note.isNotBlank()) {
+            c.addView(label(update.note, 13f, DIM).apply { setPadding(0, dp(4), 0, dp(8)) })
+        }
+        c.addView(button("Install update") {
+            // Opens the download; Android's installer takes over and the person taps Install.
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.apkUrl))) }
+        })
+        c.addView(button("Skip this version") {
+            Prefs.skippedVersionCode = update.versionCode; refreshNotices()
+        })
+        topNotices.addView(c)
+    }
+
+    private fun reportProblem() {
+        toast("Preparing report…")
+        Thread {
+            val report = Diagnostics.build(this, "manual", "")
+            val sent = Prefs.diagnosticsOptIn && Diagnostics.send(this, report)
+            runOnUiThread {
+                if (sent) {
+                    toast("Report sent — thank you")
+                } else {
+                    // No endpoint set, or sending off: let the person send it themselves.
+                    runCatching {
+                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "AOD Lyrics problem report")
+                            putExtra(Intent.EXTRA_TEXT, report.toString(2))
+                        }, "Send report"))
+                    }
+                }
+            }
+        }.start()
     }
 
     // ---- Small UI helpers --------------------------------------------------------------------

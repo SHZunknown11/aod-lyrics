@@ -1,0 +1,20 @@
+{
+  "name": "aodlyrics-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AOD Lyrics config, telemetry and update backend (Cloudflare Worker + Neon Postgres)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "@neondatabase/serverless": "^0.10.4"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "wrangler": "^3.90.0"
+  }
+}

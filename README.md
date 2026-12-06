@@ -44,6 +44,16 @@ always-on display needs an AOD that shows what's playing (tested on OPPO/OnePlus
 - Per-song timing nudge, tap a line to jump to it.
 - Also: lyrics as a lock-screen notification or as a media card (for phones whose own AOD shows them).
 
+## Updates, settings and diagnostics
+
+- **Updates:** publish a new release (below) and bump `latest_version_code` in `config.json`; phones
+  show an "Update available" card that opens the download. People install it themselves.
+- **Remote settings:** `config.json` in this repo holds a notice to show, the latest-version info,
+  the diagnostics endpoint, and feature switches. Edit it on GitHub and every phone picks it up.
+- **Diagnostics:** opt-in, anonymous problem reports (device, Android, app version, language/country,
+  error log — never location or anything identifying). They go to a Cloudflare Worker that forwards
+  them to Telegram; see [`server/README.md`](server/README.md).
+
 ## How it works
 
 | File | What it does |

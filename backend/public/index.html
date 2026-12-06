@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AOD Lyrics — Admin</title>
+<style>
+  :root { --bg:#0e0e12; --card:#17171f; --line:#262633; --text:#ededf2; --dim:#9a9aa8; --accent:#8ab4ff; --danger:#ff6b6b; --ok:#5ad19a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif; }
+  a { color:var(--accent); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  header b { font-size:16px; } header .sp { flex:1; }
+  nav { display:flex; flex-wrap:wrap; gap:4px; padding:10px 16px; border-bottom:1px solid var(--line); }
+  nav button { background:transparent; border:1px solid transparent; color:var(--dim); padding:6px 12px; border-radius:8px; cursor:pointer; font-size:14px; }
+  nav button.on { background:var(--card); color:var(--text); border-color:var(--line); }
+  main { padding:20px; max-width:1100px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .stat { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .stat .n { font-size:26px; font-weight:600; } .stat .l { color:var(--dim); font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; }
+  button.btn { background:var(--accent); color:#06122b; border:none; padding:8px 14px; border-radius:8px; cursor:pointer; font-weight:600; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); padding:7px 12px; border-radius:8px; cursor:pointer; }
+  input,textarea,select { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; width:100%; }
+  textarea { min-height:120px; font-family:ui-monospace,monospace; font-size:13px; }
+  label { display:block; color:var(--dim); font-size:13px; margin:10px 0 4px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .pill { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim); }
+  .bar { height:8px; background:var(--bg); border-radius:999px; overflow:hidden; border:1px solid var(--line); }
+  .bar>i { display:block; height:100%; background:var(--accent); }
+  .muted { color:var(--dim); } .err { color:var(--danger); } .ok { color:var(--ok); }
+  .center { min-height:70vh; display:flex; align-items:center; justify-content:center; }
+  .login { width:320px; } .login input { margin-bottom:10px; }
+  code { background:var(--bg); padding:1px 5px; border-radius:5px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const API = "/admin/api";
+let token = localStorage.getItem("aod_admin_token") || "";
+let me = null, tab = "overview";
+
+function h(s){ return (s==null?"":String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function el(){ return document.getElementById("app"); }
+async function api(path, opts={}){
+  const r = await fetch(API+path, { ...opts, headers:{ "content-type":"application/json", ...(token?{authorization:"Bearer "+token}:{}), ...(opts.headers||{}) }});
+  if (r.status===401){ token=""; localStorage.removeItem("aod_admin_token"); renderLogin("Session expired — sign in again."); throw new Error("401"); }
+  const d = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(d.error||("HTTP "+r.status));
+  return d;
+}
+
+function renderLogin(msg){
+  el().innerHTML = `<div class="center"><form class="card login" onsubmit="return false">
+    <b>AOD Lyrics — Admin</b>
+    <div class="muted" style="font-size:13px;margin:6px 0 14px">Sign in to manage the app.</div>
+    ${msg?`<div class="err" style="margin-bottom:10px">${h(msg)}</div>`:""}
+    <input id="email" placeholder="email" autocomplete="username" />
+    <input id="pw" type="password" placeholder="password" autocomplete="current-password" />
+    <button class="btn" style="width:100%" onclick="doLogin()">Sign in</button>
+  </form></div>`;
+}
+async function doLogin(){
+  try{
+    const d = await api("/login",{method:"POST",body:JSON.stringify({email:email.value,password:pw.value})});
+    token=d.token; localStorage.setItem("aod_admin_token",token); me={email:d.email,role:d.role}; renderApp();
+  }catch(e){ renderLogin(e.message); }
+}
+async function logout(){ try{ await api("/logout",{method:"POST"});}catch(e){} token=""; localStorage.removeItem("aod_admin_token"); renderLogin(); }
+
+const TABS = ["overview","installs","crashes","flags","settings","config","releases","users","audit"];
+function renderApp(){
+  el().innerHTML = `<header><b>AOD Lyrics</b><span class="pill">admin</span><span class="sp"></span>
+    <span class="muted">${h(me.email)} · ${h(me.role)}</span> <button class="ghost" onclick="logout()">Sign out</button></header>
+    <nav>${TABS.map(t=>`<button class="${t===tab?'on':''}" onclick="go('${t}')">${t}</button>`).join("")}</nav>
+    <main id="main">Loading…</main>`;
+  loadTab();
+}
+function go(t){ tab=t; document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.textContent===t)); loadTab(); }
+function M(html){ document.getElementById("main").innerHTML = html; }
+
+async function loadTab(){
+  try{
+    if (tab==="overview") return overview();
+    if (tab==="installs") return installs();
+    if (tab==="crashes") return crashes();
+    if (tab==="flags") return flags();
+    if (tab==="settings") return settings();
+    if (tab==="config") return config();
+    if (tab==="releases") return releases();
+    if (tab==="users") return users();
+    if (tab==="audit") return audit();
+  }catch(e){ M(`<div class="card err">${h(e.message)}</div>`); }
+}
+
+function barList(rows,key,val){
+  const max=Math.max(1,...rows.map(r=>+r[val]));
+  return rows.map(r=>`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><span>${h(r[key]||"—")}</span><span class="muted">${r[val]}</span></div><div class="bar"><i style="width:${Math.round(+r[val]/max*100)}%"></i></div></div>`).join("");
+}
+
+async function overview(){
+  const d = await api("/overview");
+  const t=d.totals;
+  M(`<div class="grid">
+    ${[["Installs",t.installs],["Active 7d",t.active_7d],["Active 24h",t.active_1d],["Crashes 7d",t.crashes_7d],["Events 24h",t.events_1d]].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("")}
+  </div>
+  <div class="card"><b>Version distribution</b>${barList(d.byVersion,"app_version","n")}</div>
+  <div class="card"><b>Manufacturers</b>${barList(d.byBrand,"manufacturer","n")}</div>
+  <div class="card"><b>Android SDK</b>${barList(d.bySdk.map(r=>({sdk:"API "+r.sdk_int,n:r.n})),"sdk","n")}</div>`);
+}
+
+async function installs(){
+  const d = await api("/installs");
+  M(`<div class="card"><div class="row"><input id="q" placeholder="search brand / model / version / id" style="max-width:320px" oninput="debSearch()"/><span class="muted">${d.installs.length} shown</span></div>
+  <table><tr><th>Install</th><th>App</th><th>Device</th><th>OS</th><th>Diag</th><th>Last seen</th></tr>
+  ${d.installs.map(r=>`<tr><td><code>${h(r.install_id.slice(0,8))}</code></td><td>${h(r.app_version)}</td><td>${h(r.manufacturer)} ${h(r.model)}</td><td>API ${h(r.sdk_int)}</td><td>${r.consent_diagnostics?'<span class="ok">on</span>':'<span class="muted">off</span>'}</td><td class="muted">${fmt(r.last_seen_at)}</td></tr>`).join("")}
+  </table></div>`);
+}
+let deb; function debSearch(){ clearTimeout(deb); deb=setTimeout(async()=>{ const q=document.getElementById("q").value; const d=await api("/installs?q="+encodeURIComponent(q)); /* re-render table only */ loadTab(); },400); }
+
+async function crashes(){
+  const d = await api("/crashes");
+  M(`<div class="card"><b>Crashes &amp; exceptions (grouped)</b>
+  <table><tr><th>Count</th><th>Message</th><th>Version</th><th>Last seen</th></tr>
+  ${d.crashes.map(r=>`<tr><td>${r.n}</td><td>${h((r.message||"").slice(0,120))}</td><td>${h(r.app_version)}</td><td class="muted">${fmt(r.last_seen)}</td></tr>`).join("")||`<tr><td colspan=4 class="muted">No crashes reported 🎉</td></tr>`}
+  </table></div>`);
+}
+
+async function flags(){
+  const d = await api("/flags");
+  M(`<div class="card"><b>Feature flags</b><div class="muted" style="font-size:13px;margin-bottom:8px">Changes apply after you Publish config.</div>
+  <table><tr><th>Key</th><th>Description</th><th>Value</th></tr>
+  ${d.flags.map(f=>`<tr><td><code>${h(f.key)}</code></td><td class="muted">${h(f.description)}</td><td>${flagEditor(f)}</td></tr>`).join("")}
+  </table></div>`);
+}
+function flagEditor(f){
+  const v=f.default_value;
+  if (f.type==="bool") return `<input type="checkbox" style="width:auto" ${v?"checked":""} onchange="setFlag('${f.key}',this.checked)"/>`;
+  return `<input value='${h(JSON.stringify(v))}' onchange="setFlag('${f.key}',JSON.parse(this.value))" style="max-width:220px"/>`;
+}
+async function setFlag(key,value){ await api("/flags",{method:"PUT",body:JSON.stringify({key,value})}); toast("Flag saved — Publish to roll out"); }
+
+async function settings(){
+  const d = await api("/settings");
+  const s=d.settings;
+  const ed=(k)=>`<label>${k}</label><textarea id="set_${k}">${h(JSON.stringify(s[k],null,2))}</textarea><button class="ghost" onclick="saveSetting('${k}')">Save ${k}</button>`;
+  M(`<div class="card"><b>Branding, endpoints, maintenance &amp; more</b>
+  <div class="muted" style="font-size:13px;margin-bottom:8px">Edit the JSON and Save, then Publish config. Endpoints must be https.</div>
+  ${["branding","endpoints","maintenance","version_policy","telemetry","sync","retention"].map(ed).join("<hr style='border-color:var(--line);margin:14px 0'/>")}
+  </div>`);
+}
+async function saveSetting(key){
+  try{ const value=JSON.parse(document.getElementById("set_"+key).value); await api("/settings",{method:"PUT",body:JSON.stringify({key,value})}); toast(key+" saved"); }
+  catch(e){ toast("Error: "+e.message,true); }
+}
+
+async function config(){
+  const d = await api("/config/versions");
+  M(`<div class="card"><b>Publish configuration</b>
+  <div class="muted" style="font-size:13px;margin:6px 0">Takes a signed snapshot of the current flags, branding, endpoints and settings, and makes it live for all apps.</div>
+  <div class="row"><input id="note" placeholder="note (optional)" style="max-width:300px"/><button class="btn" onclick="publish()">Publish now</button></div></div>
+  <div class="card"><b>Version history</b>
+  <table><tr><th>Version</th><th>Status</th><th>Note</th><th>Published</th><th></th></tr>
+  ${d.versions.map(v=>`<tr><td>v${v.version}</td><td>${v.status==="published"?'<span class="ok">published</span>':`<span class="muted">${h(v.status)}</span>`}</td><td class="muted">${h(v.note)}</td><td class="muted">${fmt(v.published_at)}</td><td>${v.status!=="published"?`<button class="ghost" onclick="rollback(${v.version})">Roll back to this</button>`:""}</td></tr>`).join("")}
+  </table></div>`);
+}
+async function publish(){ try{ const d=await api("/publish",{method:"POST",body:JSON.stringify({note:document.getElementById("note").value})}); toast("Published v"+d.version); loadTab(); }catch(e){ toast("Error: "+e.message,true);} }
+async function rollback(v){ if(!confirm("Roll back to v"+v+"? This publishes it as a new live version.")) return; const d=await api("/config/rollback",{method:"POST",body:JSON.stringify({version:v})}); toast("Rolled back → v"+d.version); loadTab(); }
+
+async function releases(){
+  const d = await api("/releases");
+  M(`<div class="card"><b>Releases &amp; staged rollout</b>
+  <table><tr><th>Version</th><th>Code</th><th>Min SDK</th><th>Deploy</th><th>Rollout</th><th>APK</th></tr>
+  ${d.releases.map(r=>`<tr><td>${h(r.version_name)}${r.mandatory?' <span class="pill">forced</span>':''}</td><td>${r.version_code}</td><td>${r.min_sdk}</td><td>${h(r.deploy_status||"—")}</td>
+    <td><div class="row"><input type="number" min="0" max="100" value="${r.rollout_percent??0}" id="pct_${r.version_name}" style="width:70px"/><button class="ghost" onclick="deploy('${r.version_name}')">Set</button></div></td>
+    <td><a href="${h(r.apk_url)}" target="_blank">apk</a></td></tr>`).join("")}
+  </table>
+  <div class="muted" style="font-size:13px;margin-top:8px">Rollout % controls how many installs are offered each version (staged deployment). CI adds new releases automatically on each tag.</div>
+  </div>`);
+}
+async function deploy(v){ const pct=+document.getElementById("pct_"+v).value; await api("/deploy",{method:"POST",body:JSON.stringify({version_name:v,rollout_percent:pct,status:"published"})}); toast(v+" → "+pct+"%"); loadTab(); }
+
+async function users(){
+  if (me.role!=="owner"){ M(`<div class="card muted">Only an owner can manage administrators.</div>`); return; }
+  const d = await api("/users");
+  M(`<div class="card"><b>Administrators</b>
+  <table><tr><th>Email</th><th>Role</th><th>Active</th><th>Last login</th></tr>
+  ${d.users.map(u=>`<tr><td>${h(u.email)}</td><td>${h(u.role)}</td><td>${u.active?"yes":"no"}</td><td class="muted">${fmt(u.last_login_at)}</td></tr>`).join("")}</table>
+  <hr style="border-color:var(--line);margin:14px 0"/>
+  <div class="row"><input id="ue" placeholder="email" style="max-width:220px"/><input id="up" placeholder="password" style="max-width:180px"/>
+  <select id="ur" style="max-width:120px"><option value="viewer">viewer</option><option value="editor">editor</option><option value="owner">owner</option></select>
+  <button class="btn" onclick="addUser()">Add / update</button></div></div>`);
+}
+async function addUser(){ await api("/users",{method:"POST",body:JSON.stringify({email:ue.value,password:up.value,role:ur.value})}); toast("Saved"); loadTab(); }
+
+async function audit(){
+  const d = await api("/audit");
+  M(`<div class="card"><b>Audit log</b>
+  <table><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th></tr>
+  ${d.audit.map(a=>`<tr><td class="muted">${fmt(a.created_at)}</td><td>${h(a.admin_email)}</td><td><code>${h(a.action)}</code></td><td class="muted">${h(a.target)}</td></tr>`).join("")}
+  </table></div>`);
+}
+
+function fmt(t){ if(!t) return "—"; const d=new Date(t); return d.toLocaleString(); }
+let toastT; function toast(msg,isErr){ let e=document.getElementById("toast"); if(!e){ e=document.createElement("div"); e.id="toast"; e.style.cssText="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#222;border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:20"; document.body.appendChild(e);} e.textContent=msg; e.style.color=isErr?"var(--danger)":"var(--text)"; e.style.opacity="1"; clearTimeout(toastT); toastT=setTimeout(()=>e.style.opacity="0",2500); }
+
+(async function(){ if(!token){ renderLogin(); return; } try{ me=await api("/me"); renderApp(); }catch(e){ renderLogin(); } })();
+</script>
+</body>
+</html>

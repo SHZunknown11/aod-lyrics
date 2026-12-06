@@ -67,6 +67,16 @@ class DebugReceiver : BroadcastReceiver() {
         }
         if (intent.getBooleanExtra("nav_end", false)) { NavState.end(); engine?.onNavChanged() }
         if (intent.hasExtra("map_mode")) RoadMapView.debugMode = intent.getIntExtra("map_mode", 0)
+        // Backup over USB: --ez backup_export true writes Android/data/dev.aodlyrics/files/aodlyrics-backup.zip,
+        // --ez backup_import true reads it back.
+        var backup = ""
+        if (intent.getBooleanExtra("backup_export", false)) {
+            backup = runCatching { Backup.usbFile(context).outputStream().use { "exported ${Backup.export(context, it)}" } }.getOrElse { "export failed: $it" }
+        }
+        if (intent.getBooleanExtra("backup_import", false)) {
+            backup = runCatching { Backup.usbFile(context).inputStream().use { "imported ${Backup.import(context, it)}" } }.getOrElse { "import failed: $it" }
+            engine?.onSettingsChanged()
+        }
         if (intent.hasExtra("map_log")) RoadMapView.logFrames = intent.getBooleanExtra("map_log", false)
         // Test drive along the downloaded streets: --ez sim_drive true [--ef sim_kmh 50]
         var sim = ""
@@ -82,7 +92,7 @@ class DebugReceiver : BroadcastReceiver() {
         if (intent.getBooleanExtra("search_again", false)) engine?.searchAgain()
         val np = LyricsState.nowPlaying
         val l = LyricsState.lyrics
-        val report = "sim='$sim' simActive=${SimDrive.active} roads=${RoadData.roads.size} navTitle='${NavState.title}' navText='${NavState.text}' " + "engine=${engine != null} aodLine=${Prefs.aodLine} page=${Prefs.showWhen} nav=${NavState.shown()} aodPiece='${LyricsState.aodSegments.getOrNull(LyricsState.aodIndex)?.text}' suppressed=${LyricsEngine.suppressed} player=${np?.packageName} " +
+        val report = "backup='$backup' sim='$sim' simActive=${SimDrive.active} roads=${RoadData.roads.size} navTitle='${NavState.title}' navText='${NavState.text}' " + "engine=${engine != null} aodLine=${Prefs.aodLine} page=${Prefs.showWhen} nav=${NavState.shown()} aodPiece='${LyricsState.aodSegments.getOrNull(LyricsState.aodIndex)?.text}' suppressed=${LyricsEngine.suppressed} player=${np?.packageName} " +
             "song='${np?.title}' artist='${np?.artist}' durMs=${np?.durationMs} playing=${LyricsState.isPlaying} " +
             "line=${LyricsState.index}/${l?.synced?.size ?: 0} source=${l?.source} estimated=${l?.estimated} " +
             "status='${LyricsState.status}' current='${LyricsState.currentLine}'"

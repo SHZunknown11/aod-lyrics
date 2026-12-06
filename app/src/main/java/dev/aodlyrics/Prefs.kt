@@ -97,4 +97,42 @@ object Prefs {
     fun offsetFor(songId: String): Long = sp.getLong("off_" + sha1(songId), 0L)
 
     fun setOffset(songId: String, ms: Long) = sp.edit().putLong("off_" + sha1(songId), ms).apply()
+
+    // ---- Diagnostics (opt-in) ----------------------------------------------------------------
+
+    /** Whether the person has been asked yet about sending diagnostics. */
+    var diagnosticsAsked: Boolean
+        get() = sp.getBoolean("diag_asked", false)
+        set(v) = sp.edit().putBoolean("diag_asked", v).apply()
+
+    /** Whether the person agreed to send anonymous diagnostics to the developer. Off by default. */
+    var diagnosticsOptIn: Boolean
+        get() = sp.getBoolean("diag_optin", false)
+        set(v) = sp.edit().putBoolean("diag_optin", v).apply()
+
+    /**
+     * A random id made on this install, so repeated reports from one phone can be grouped without
+     * any real identity. Not tied to the person, the phone's hardware ids, or any account.
+     */
+    val installId: String
+        get() {
+            var id = sp.getString("install_id", null)
+            if (id == null) {
+                id = java.util.UUID.randomUUID().toString().take(8)
+                sp.edit().putString("install_id", id).apply()
+            }
+            return id
+        }
+
+    // ---- Updates and remote config -----------------------------------------------------------
+
+    /** A version the person chose to skip, so the update card doesn't nag. */
+    var skippedVersionCode: Int
+        get() = sp.getInt("skip_version", 0)
+        set(v) = sp.edit().putInt("skip_version", v).apply()
+
+    /** The last config.json fetched, cached so the app has it offline. */
+    var cachedConfig: String
+        get() = sp.getString("config_cache", "") ?: ""
+        set(v) = sp.edit().putString("config_cache", v).apply()
 }
