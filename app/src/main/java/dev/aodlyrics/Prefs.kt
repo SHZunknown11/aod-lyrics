@@ -111,28 +111,77 @@ object Prefs {
         set(v) = sp.edit().putBoolean("diag_optin", v).apply()
 
     /**
-     * A random id made on this install, so repeated reports from one phone can be grouped without
-     * any real identity. Not tied to the person, the phone's hardware ids, or any account.
+     * A random id made on this install (a UUID), so one phone's reports can be grouped without any
+     * real identity. Not tied to the person, the phone's hardware ids, or any account. Older
+     * versions kept a short id; it's replaced by a full one the first time it's read.
      */
     val installId: String
         get() {
             var id = sp.getString("install_id", null)
-            if (id == null) {
-                id = java.util.UUID.randomUUID().toString().take(8)
-                sp.edit().putString("install_id", id).apply()
+            if (id == null || id.length != 36) {
+                id = java.util.UUID.randomUUID().toString()
+                sp.edit().putString("install_id", id).remove("device_token").apply()
             }
             return id
         }
 
-    // ---- Updates and remote config -----------------------------------------------------------
+    // ---- Terms & Privacy consent ---------------------------------------------------------------
+
+    /** The Terms & Privacy version the person agreed to (0 = never). Kept across updates. */
+    var consentVersion: Int
+        get() = sp.getInt("consent_version", 0)
+        set(v) = sp.edit().putInt("consent_version", v).putLong("consent_at", System.currentTimeMillis()).apply()
+
+    val consentAt: Long get() = sp.getLong("consent_at", 0L)
+
+    /** True while the latest consent choices still have to reach the developer's server. */
+    var consentDirty: Boolean
+        get() = sp.getBoolean("consent_dirty", false)
+        set(v) = sp.edit().putBoolean("consent_dirty", v).apply()
+
+    // ---- Developer server --------------------------------------------------------------------
+
+    /** Proof this install registered with the server (install id + server signature). */
+    var deviceToken: String
+        get() = sp.getString("device_token", "") ?: ""
+        set(v) = sp.edit().putString("device_token", v).apply()
+
+    /** The app version that last registered, so an update re-registers once. */
+    var registeredCode: Int
+        get() = sp.getInt("registered_code", 0)
+        set(v) = sp.edit().putInt("registered_code", v).apply()
+
+    /** A different server address, for testing only (set over USB). Empty = the built-in one. */
+    var apiBaseOverride: String
+        get() = sp.getString("api_base", "") ?: ""
+        set(v) = sp.edit().putString("api_base", v).apply()
+
+    /** The last signed settings file that passed the signature check, and its version. */
+    var verifiedConfig: String
+        get() = sp.getString("verified_config", "") ?: ""
+        set(v) = sp.edit().putString("verified_config", v).apply()
+
+    var configVersion: Int
+        get() = sp.getInt("config_version", 0)
+        set(v) = sp.edit().putInt("config_version", v).apply()
+
+    var lastConfigFetch: Long
+        get() = sp.getLong("config_fetched", 0L)
+        set(v) = sp.edit().putLong("config_fetched", v).apply()
+
+    var lastDeviceReport: Long
+        get() = sp.getLong("device_reported", 0L)
+        set(v) = sp.edit().putLong("device_reported", v).apply()
+
+    /** The newest update the server offered, as JSON (empty = none). */
+    var pendingUpdate: String
+        get() = sp.getString("pending_update", "") ?: ""
+        set(v) = sp.edit().putString("pending_update", v).apply()
+
+    // ---- Updates -----------------------------------------------------------------------------
 
     /** A version the person chose to skip, so the update card doesn't nag. */
     var skippedVersionCode: Int
         get() = sp.getInt("skip_version", 0)
         set(v) = sp.edit().putInt("skip_version", v).apply()
-
-    /** The last config.json fetched, cached so the app has it offline. */
-    var cachedConfig: String
-        get() = sp.getString("config_cache", "") ?: ""
-        set(v) = sp.edit().putString("config_cache", v).apply()
 }

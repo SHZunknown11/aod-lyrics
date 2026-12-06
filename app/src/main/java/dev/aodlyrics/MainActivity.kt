@@ -44,6 +44,7 @@ class MainActivity : Activity() {
         val FAINT = Color.parseColor("#55555F")
         const val REQ_BACKUP = 41
         const val REQ_RESTORE = 42
+        const val DOWNLOAD_PAGE = "https://github.com/SHZunknown11/aod-lyrics/releases/latest"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -84,6 +85,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        // Terms & Privacy first: nothing else until they're accepted (asked again only when they change).
+        if (TermsActivity.needed()) {
+            startActivity(Intent(this, TermsActivity::class.java))
+            finish()
+            return
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -108,7 +115,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(14), dp(20), dp(8))
         }
         header.addView(TextView(this).apply {
-            text = "AOD Lyrics"
+            text = RemoteConfig.appName
             textSize = 22f
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
@@ -127,29 +134,19 @@ class MainActivity : Activity() {
 
         showTab(lyrics = hasNotificationAccess())
         applyDebugExtras(intent)
-        maybeAskDiagnostics()
+        askNextPermission()
+        SyncJob.schedule(this)
     }
 
-    /** Asked once: may the app send anonymous problem reports to the developer? */
-    private fun maybeAskDiagnostics() {
-        if (Prefs.diagnosticsAsked) return
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Help improve AOD Lyrics?")
-            .setMessage(
-                "The app can send the developer anonymous reports when something goes wrong: the app " +
-                    "version, your phone model, Android version, and your language and country (so lyrics " +
-                    "and languages get prioritised), plus the app's own error log.\n\n" +
-                    "No location, no contacts, no account, nothing that identifies you. You can change " +
-                    "this any time in Settings.",
-            )
-            .setPositiveButton("Send reports") { _, _ ->
-                Prefs.diagnosticsAsked = true; Prefs.diagnosticsOptIn = true; refreshNotices()
-            }
-            .setNegativeButton("No thanks") { _, _ ->
-                Prefs.diagnosticsAsked = true; Prefs.diagnosticsOptIn = false
-            }
-            .setCancelable(false)
-            .show()
+    /**
+     * Right after the terms are accepted, ask for the one permission the app can't work without
+     * (showing notifications, Android 13+). The rest are asked from the setup list in Settings, each
+     * when the person taps it, with the reason next to it.
+     */
+    private fun askNextPermission() {
+        if (Prefs.consentAt > 0 && System.currentTimeMillis() - Prefs.consentAt < 60_000 &&
+            Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()
+        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -550,16 +547,31 @@ class MainActivity : Activity() {
 
         col.addView(section("Diagnostics"))
         val diag = card()
-        diag.addView(switch("Send anonymous problem reports to the developer", Prefs.diagnosticsOptIn) {
+        diag.addView(switch("Send anonymous diagnostics", Prefs.diagnosticsOptIn) {
             Prefs.diagnosticsOptIn = it; Prefs.diagnosticsAsked = true
+            Prefs.consentDirty = true
+            if (!it) Telemetry.clear()   // unsent reports are deleted straight away
+            SyncJob.soon(this)
         })
         diag.addView(label(
-            "Sends the app version, your phone model, Android version, language and country, and the " +
-                "app's error log — only when something goes wrong. No location, no account, nothing " +
-                "that identifies you.", 12f, DIM
+            "Crash reports and which features are on, so problems get fixed. Never lyrics, song names, " +
+                "location or anything that identifies you. Off = nothing more is sent.", 12f, DIM
         ).apply { setPadding(0, 0, 0, dp(10)) })
         diag.addView(button("Report a problem now") { reportProblem() })
         col.addView(diag)
+
+        col.addView(section("Privacy"))
+        val privacy = card()
+        privacy.addView(button("Read the terms and privacy policy") {
+            startActivity(Intent(this, TermsActivity::class.java).putExtra(TermsActivity.EXTRA_READ_ONLY, true))
+        })
+        privacy.addView(button("Delete my data from the server") { forgetMe() })
+        privacy.addView(label(
+            "Accepted version ${Prefs.consentVersion} on " +
+                java.text.DateFormat.getDateInstance().format(java.util.Date(Prefs.consentAt)) +
+                ". Install number: ${Prefs.installId.take(8)} (random, not linked to you).", 12f, DIM
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        col.addView(privacy)
 
         col.addView(section("Saved lyrics"))
         val storage = card()
@@ -715,48 +727,99 @@ class MainActivity : Activity() {
     private fun refreshNotices() {
         if (!::topNotices.isInitialized) return
         topNotices.removeAllViews()
+
+        // Maintenance message from the dashboard. Lyrics already saved keep working offline.
+        if (RemoteConfig.maintenanceOn) {
+            val c = card()
+            c.addView(label("Maintenance", 16f, ACCENT, bold = true))
+            c.addView(label(RemoteConfig.maintenanceMessage.ifBlank { "The service is briefly down for maintenance." }, 13f, DIM))
+            topNotices.addView(c)
+        }
         val banner = RemoteConfig.banner
         if (banner.isNotBlank()) {
             val c = card()
             c.addView(label(banner, 14f, TEXT))
             topNotices.addView(c)
         }
-        val update = UpdateChecker.available(this) ?: return
+
+        val update = UpdateChecker.available(this)
+        if (update == null && UpdateChecker.belowMinimum(this)) {
+            val c = card()
+            c.addView(label("This version is no longer supported", 16f, ACCENT, bold = true))
+            c.addView(label("Please install the latest version from the download page.", 13f, DIM))
+            c.addView(button("Open the download page") {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD_PAGE))) }
+            })
+            topNotices.addView(c)
+            return
+        }
+        if (update == null) return
         val c = card()
-        c.addView(label("Update available: ${update.versionName}", 16f, ACCENT, bold = true))
-        if (update.note.isNotBlank()) {
-            c.addView(label(update.note, 13f, DIM).apply { setPadding(0, dp(4), 0, dp(8)) })
+        c.addView(label(
+            if (update.mandatory) "Update required: ${update.versionName}" else "Update available: ${update.versionName}",
+            16f, ACCENT, bold = true,
+        ))
+        val note = RemoteConfig.whatsNew
+        if (update.mandatory) {
+            c.addView(label("This update is needed to keep the app working safely.", 13f, DIM).apply { setPadding(0, dp(4), 0, dp(8)) })
+        } else if (note.isNotBlank()) {
+            c.addView(label(note, 13f, DIM).apply { setPadding(0, dp(4), 0, dp(8)) })
         }
         c.addView(button("Install update") {
-            // Opens the download; Android's installer takes over and the person taps Install.
+            // Opens the download; Android's installer checks the signature and the person taps Install.
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.apkUrl))) }
         })
-        c.addView(button("Skip this version") {
+        if (!update.mandatory) c.addView(button("Skip this version") {
             Prefs.skippedVersionCode = update.versionCode; refreshNotices()
         })
         topNotices.addView(c)
     }
 
     private fun reportProblem() {
+        if (Api.enabled) {
+            // Goes with the next sync (straight away when online). A hand-made report is sent even
+            // with diagnostics off, because the person asked for it.
+            Thread { Telemetry.saveManualReport("") }.start()
+            SyncJob.soon(this)
+            toast("Report saved — it will be sent when you're online")
+            return
+        }
         toast("Preparing report…")
         Thread {
-            val report = Diagnostics.build(this, "manual", "")
-            val sent = Prefs.diagnosticsOptIn && Diagnostics.send(this, report)
+            val report = Diagnostics.build(this, "")
             runOnUiThread {
-                if (sent) {
-                    toast("Report sent — thank you")
-                } else {
-                    // No endpoint set, or sending off: let the person send it themselves.
-                    runCatching {
-                        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "AOD Lyrics problem report")
-                            putExtra(Intent.EXTRA_TEXT, report.toString(2))
-                        }, "Send report"))
-                    }
+                runCatching {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_EMAIL, arrayOf(Terms.CONTACT))
+                        putExtra(Intent.EXTRA_SUBJECT, "AOD Lyrics problem report")
+                        putExtra(Intent.EXTRA_TEXT, report.toString(2))
+                    }, "Send report"))
                 }
             }
         }.start()
+    }
+
+    private fun forgetMe() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Delete your data from the server?")
+            .setMessage("Everything the developer's server holds about this install (registration, " +
+                "diagnostics and crash reports) is deleted, and diagnostics are switched off. Lyrics and " +
+                "settings on this phone are kept.")
+            .setPositiveButton("Delete") { _, _ ->
+                Prefs.diagnosticsOptIn = false
+                Telemetry.clear()
+                Thread {
+                    val ok = !Api.enabled || Api.forgetMe()
+                    if (ok) { Prefs.deviceToken = ""; Prefs.registeredCode = 0 }
+                    runOnUiThread {
+                        toast(if (ok) "Deleted from the server" else "Couldn't reach the server — try again when online")
+                        recreate()
+                    }
+                }.start()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     // ---- Small UI helpers --------------------------------------------------------------------

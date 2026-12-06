@@ -90,6 +90,15 @@ class DebugReceiver : BroadcastReceiver() {
         if (intent.getBooleanExtra("pause", false)) engine?.controller?.transportControls?.pause()
         if (intent.hasExtra("seek_ms")) engine?.controller?.transportControls?.seekTo(intent.getLongExtra("seek_ms", 0L))
         if (intent.getBooleanExtra("search_again", false)) engine?.searchAgain()
+        // Developer server: point at a test server, run a sync now, or show the terms again.
+        intent.getStringExtra("api_base")?.let { Prefs.apiBaseOverride = it; Prefs.deviceToken = ""; Log.i("AodLyrics", "API base: ${Api.base}") }
+        if (intent.getBooleanExtra("sync_now", false)) Thread {
+            val ok = runCatching { SyncJob.runOnce(context.applicationContext) }.getOrElse { Log.w("AodLyrics", "sync: $it"); false }
+            Log.i("AodLyrics", "Sync now: ok=$ok token=${Prefs.deviceToken.isNotBlank()} config=v${Prefs.configVersion} " +
+                "pending=${Telemetry.pendingCount()} update=${Prefs.pendingUpdate.isNotBlank()}")
+        }.start()
+        if (intent.getBooleanExtra("terms_reset", false)) Prefs.consentVersion = 0
+        intent.getStringExtra("track")?.let { Telemetry.track(it, org.json.JSONObject().put("test", true)) }
         val np = LyricsState.nowPlaying
         val l = LyricsState.lyrics
         val report = "backup='$backup' sim='$sim' simActive=${SimDrive.active} roads=${RoadData.roads.size} navTitle='${NavState.title}' navText='${NavState.text}' " + "engine=${engine != null} aodLine=${Prefs.aodLine} page=${Prefs.showWhen} nav=${NavState.shown()} aodPiece='${LyricsState.aodSegments.getOrNull(LyricsState.aodIndex)?.text}' suppressed=${LyricsEngine.suppressed} player=${np?.packageName} " +

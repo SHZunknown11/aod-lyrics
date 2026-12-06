@@ -150,7 +150,7 @@ async function settings(){
   const ed=(k)=>`<label>${k}</label><textarea id="set_${k}">${h(JSON.stringify(s[k],null,2))}</textarea><button class="ghost" onclick="saveSetting('${k}')">Save ${k}</button>`;
   M(`<div class="card"><b>Branding, endpoints, maintenance &amp; more</b>
   <div class="muted" style="font-size:13px;margin-bottom:8px">Edit the JSON and Save, then Publish config. Endpoints must be https.</div>
-  ${["branding","endpoints","maintenance","version_policy","telemetry","sync","retention"].map(ed).join("<hr style='border-color:var(--line);margin:14px 0'/>")}
+  ${["branding","endpoints","maintenance","version_policy","telemetry","sync","content","permissions","retention"].map(ed).join("<hr style='border-color:var(--line);margin:14px 0'/>")}
   </div>`);
 }
 async function saveSetting(key){

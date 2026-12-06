@@ -46,13 +46,21 @@ always-on display needs an AOD that shows what's playing (tested on OPPO/OnePlus
 
 ## Updates, settings and diagnostics
 
-- **Updates:** publish a new release (below) and bump `latest_version_code` in `config.json`; phones
-  show an "Update available" card that opens the download. People install it themselves.
-- **Remote settings:** `config.json` in this repo holds a notice to show, the latest-version info,
-  the diagnostics endpoint, and feature switches. Edit it on GitHub and every phone picks it up.
-- **Diagnostics:** opt-in, anonymous problem reports (device, Android, app version, language/country,
-  error log — never location or anything identifying). They go to a Cloudflare Worker that forwards
-  them to Telegram; see [`server/README.md`](server/README.md).
+Everything is managed from the admin dashboard of the developer's server (`backend/`, a
+Cloudflare Worker with a Neon Postgres database). See [`backend/README.md`](backend/README.md).
+
+- **Terms & Privacy:** shown before first use; "Agree and continue" unlocks after reading to the
+  end. Accepted once per terms version, kept across updates and backups.
+- **Remote settings:** feature switches, branding, notices, maintenance mode, minimum supported
+  version, server addresses and sync timing. Published from the dashboard as a signed file
+  (ECDSA P-256); the app rejects anything whose signature doesn't match the key built into it,
+  and never accepts an older version than it has.
+- **Updates:** add a release in the dashboard, then roll it out to a percentage of phones, raise it
+  to 100 %, or pull it back. A release can be marked required. People install it themselves, and
+  Android only accepts it if it's signed with the same key.
+- **Diagnostics:** optional (switch on the terms screen and in Settings). Crash reports and feature
+  use, cleaned of anything personal on the phone and again on the server, buffered offline and sent
+  in batches by Android's job scheduler. Settings → "Delete my data from the server" erases an install.
 
 ## How it works
 
@@ -68,6 +76,11 @@ always-on display needs an AOD that shows what's playing (tested on OPPO/OnePlus
 | `TitleCleaner.kt` | Turns "Artist - Song (Official Video) \| Movie" into a clean search |
 | `LrcParser.kt` | Reads `[mm:ss.xx]` synced lyrics |
 | `FakeAodActivity.kt` | The lock-screen lyrics page |
+| `TermsActivity.kt`, `Terms.kt` | Terms of Use and Privacy Policy screen and text |
+| `Api.kt` | The developer's server: register, signed settings, updates, consent, reports |
+| `RemoteConfig.kt` | Verifies and reads the signed settings |
+| `SyncJob.kt` | Background sync on Android's job scheduler (network, back-off, survives reboots) |
+| `Telemetry.kt` | Optional diagnostics: redaction, offline buffer, crash reports |
 | `AodViews.kt` | Picks a colour from the album art for the notification |
 | `Displays.kt` | The AOD line (second player + silent audio) and the notification fallback |
 | `NavState.kt`, `NavViews.kt` | Google Maps directions: reader, Show prompt, Quick Settings tile |

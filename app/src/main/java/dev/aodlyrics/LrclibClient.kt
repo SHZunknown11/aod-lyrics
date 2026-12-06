@@ -8,7 +8,8 @@ import kotlin.math.roundToInt
 
 /** Free, open synced-lyrics database: https://lrclib.net */
 object LrclibClient {
-    private const val BASE = "https://lrclib.net/api"
+    // The address can be switched from the dashboard (https only) if LRCLIB ever moves.
+    private val BASE get() = RemoteConfig.lrclibBase + "/api"
     private val headers = mapOf("User-Agent" to "AodLyrics (https://github.com/SHZunknown11/aod-lyrics)")
 
     private class Hit(
@@ -78,16 +79,22 @@ object LrclibClient {
         var url = "$BASE/get?track_name=${Http.enc(t)}&artist_name=${Http.enc(a)}&duration=${durSec.roundToInt()}"
         if (album.isNotBlank()) url += "&album_name=${Http.enc(album)}"
         val r = Http.request(url, headers = headers)
+        if (r.code >= 500 || r.code == 429) apiError("lrclib", r.code)
         if (r.code != 200) return null
         return runCatching { parseHit(JSONObject(r.body)) }.getOrNull()
     }
 
     private fun search(query: String): List<Hit> {
         val r = Http.request("$BASE/search?$query", headers = headers)
+        if (r.code >= 500 || r.code == 429) apiError("lrclib", r.code)
         if (r.code != 200) return emptyList()
         val arr = runCatching { JSONArray(r.body) }.getOrNull() ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { parseHit(it) } }
     }
+
+    /** Counts server failures for diagnostics (which server and the status code only). */
+    private fun apiError(what: String, code: Int) =
+        Telemetry.track("api_error", JSONObject().put("what", what).put("code", code))
 
     private fun parseHit(o: JSONObject) = Hit(
         track = o.optString("trackName"),

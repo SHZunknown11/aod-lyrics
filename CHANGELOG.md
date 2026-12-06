@@ -3,6 +3,28 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.0.0] - 2026-12-06
+### Added
+- Terms of Use and Privacy Policy before first use: the full text, "Agree and continue" once read to
+  the end, an optional diagnostics switch, and the notification permission asked right after. Asked
+  once per terms version; kept across updates and backups. Readable any time from Settings.
+- Developer server and admin dashboard (`backend/`, Cloudflare Worker + Neon Postgres): installs,
+  health, crash reports, versions, feature flags, branding, notices, maintenance mode, minimum
+  version, signed settings publishing with rollback, staged update rollouts, admin roles and an
+  audit log, automatic data retention.
+- Signed remote settings: the app only accepts settings signed by the developer's key, and never an
+  older version than it has.
+- Background sync on Android's job scheduler: waits for a network, retries with back-off, survives
+  restarts. Diagnostics are cleaned of anything personal and buffered offline.
+- Settings → Privacy: read the terms, "Delete my data from the server", install number.
+- Server addresses for lyrics and maps can be changed from the dashboard (https only).
+### Changed
+- Updates are offered per phone by the server (staged rollouts, required updates).
+- Backups no longer carry the install number, so a restored phone registers as itself.
+- Plain HTTP is blocked for the whole app.
+### Removed
+- The old `config.json` settings file and the Telegram report forwarder (`server/`).
+
 ## [0.9.3] - 2026-12-06
 ### Added
 - In-app updates: when a newer version is published, the app shows an "Update available" card that

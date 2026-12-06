@@ -34,7 +34,7 @@ object RoadData {
     private const val RADIUS_M = 700
     /** Fetch again once the phone is this far from the last fetch centre. */
     private const val REFETCH_M = 320.0
-    private val SERVERS = listOf(
+    private val BUILT_IN = listOf(
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
@@ -201,7 +201,9 @@ object RoadData {
 
     private fun request(query: String): String {
         var lastError: Exception? = null
-        for (server in SERVERS) {
+        // Servers chosen in the dashboard come first; the built-in ones remain as a fallback.
+        val servers = (RemoteConfig.overpassServers + BUILT_IN).distinct()
+        for (server in servers) {
             try {
                 val res = Http.request(
                     server, method = "POST", body = "data=" + Http.enc(query),
@@ -217,6 +219,7 @@ object RoadData {
                 lastError = e
             }
             Log.w(TAG, "Roads: $server failed: $lastError")
+            Telemetry.track("api_error", org.json.JSONObject().put("what", "overpass").put("server", server.substringAfter("://").substringBefore('/')))
         }
         throw lastError ?: Exception("no server")
     }

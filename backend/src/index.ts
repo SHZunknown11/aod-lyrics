@@ -142,6 +142,14 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
     return json({ ok: true, stored });
   }
 
+  // The person asked to delete everything the server holds about this install.
+  if (path === "/v1/forget" && method === "POST") {
+    await sql`DELETE FROM telemetry_events WHERE install_id = ${id}`;
+    await sql`DELETE FROM crash_reports WHERE install_id = ${id}`;
+    await sql`DELETE FROM installs WHERE install_id = ${id}`;
+    return json({ ok: true });
+  }
+
   if (path === "/v1/crash" && method === "POST") {
     const b = await readJson(request);
     const fp = await sha256Hex((b.message ?? "") + "|" + firstFrames(b.stacktrace));
@@ -362,7 +370,7 @@ async function adminApi(request: Request, env: Env, url: URL, path: string): Pro
 // The config document the app downloads and verifies. Everything security-relevant lives here.
 async function buildConfigDoc(sql: SQL) {
   const flags = await sql`SELECT key, default_value FROM feature_flags ORDER BY key`;
-  const settingRows = await sql`SELECT key, value FROM settings WHERE key IN ('branding','endpoints','maintenance','version_policy','telemetry','sync')`;
+  const settingRows = await sql`SELECT key, value FROM settings WHERE key IN ('branding','endpoints','maintenance','version_policy','telemetry','sync','content','permissions')`;
   const settings: Record<string, any> = Object.fromEntries(settingRows.map((r: any) => [r.key, r.value]));
   return {
     schema: 1,
@@ -374,6 +382,8 @@ async function buildConfigDoc(sql: SQL) {
     version_policy: settings.version_policy ?? {},
     telemetry: settings.telemetry ?? {},
     sync: settings.sync ?? {},
+    content: settings.content ?? {},
+    permissions: settings.permissions ?? {},
   };
 }
 

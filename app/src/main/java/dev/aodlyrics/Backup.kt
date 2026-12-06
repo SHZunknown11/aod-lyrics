@@ -68,10 +68,20 @@ object Backup {
         return count
     }
 
+    /**
+     * Belongs to this install only, so never copied to or from a backup: a restored phone gets
+     * its own install number and registers by itself. Settings, consent and choices are kept.
+     */
+    private val PER_INSTALL = setOf(
+        "install_id", "device_token", "registered_code", "api_base", "verified_config", "config_version",
+        "config_fetched", "device_reported", "pending_update", "consent_dirty",
+    )
+
     private fun settingsJson(context: Context): JSONObject {
         val all = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
         val o = JSONObject()
         for ((k, v) in all) {
+            if (k in PER_INSTALL) continue
             val typed = JSONObject()
             when (v) {
                 is Boolean -> typed.put("b", v)
@@ -90,6 +100,7 @@ object Backup {
     private fun restoreSettings(context: Context, o: JSONObject) {
         val ed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         for (k in o.keys()) {
+            if (k in PER_INSTALL) continue
             val t = o.getJSONObject(k)
             when {
                 t.has("b") -> ed.putBoolean(k, t.getBoolean("b"))
@@ -103,6 +114,7 @@ object Backup {
                 }
             }
         }
+        ed.putBoolean("consent_dirty", true)   // tell the server about the restored choices
         ed.commit()
     }
 }
