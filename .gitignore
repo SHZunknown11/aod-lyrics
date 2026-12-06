@@ -4,6 +4,8 @@
 build/
 *.apk
 *.aab
+# ...except the one people download
+!download/AodLyrics.apk
 
 # Machine-specific
 local.properties

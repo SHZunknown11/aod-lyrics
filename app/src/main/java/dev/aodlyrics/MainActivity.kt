@@ -371,12 +371,13 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
         setup.addView(button("Don't optimise battery") { askIgnoreBatteryOptimisation() })
-        setup.addView(button("Allow full-screen alerts (Fake AOD only)") { openFullScreenSetting() })
-        setup.addView(button("App info (turn on Auto launch on Oppo)") { openAppSettings() })
-        setup.addView(label(
-            "Oppo/ColorOS closes background apps aggressively. Also lock AOD Lyrics in Recents " +
-                "(open Recents, long-press its card or pull it down, tap Lock).", 12f, DIM
-        ).apply { setPadding(0, dp(8), 0, 0) })
+        setup.addView(button("Allow showing over the lock screen") { openFullScreenSetting() })
+        setup.addView(button("App info (allow auto-start / background activity)") { openAppSettings() })
+        setup.addView(label(brandHint(), 12f, DIM).apply { setPadding(0, dp(8), 0, 0) })
+        setup.addView(button("How to keep it running on this phone") {
+            val brand = Build.MANUFACTURER.lowercase().replace(" ", "-")
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com/$brand"))) }
+        })
         col.addView(setup)
 
         col.addView(section("When to show the lyrics page"))
@@ -432,7 +433,8 @@ class MainActivity : Activity() {
         })
         aod.addView(label(
             "Shows about 25 letters at a time in the phone's small music line. " +
-                "Adds a second player card on the lock screen.",
+                "Adds a second player card on the lock screen. Tested on OPPO, OnePlus and realme " +
+                "(ColorOS); other phones show it only if their AOD shows what's playing.",
             12f, DIM
         ))
         col.addView(aod)
@@ -529,7 +531,9 @@ class MainActivity : Activity() {
 
         val version = runCatching {
             val info = packageManager.getPackageInfo(packageName, 0)
-            "${info.versionName} (${info.longVersionCode})"
+            @Suppress("DEPRECATION")
+            val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+            "${info.versionName} ($code)"
         }.getOrDefault("?")
         col.addView(label("AOD Lyrics $version", 12f, FAINT).apply {
             gravity = Gravity.CENTER
@@ -547,7 +551,7 @@ class MainActivity : Activity() {
             "${mark(hasNotificationAccess())}  Notification access",
             "${mark(LyricsListenerService.engine != null)}  Lyrics service running",
             "${mark(isIgnoringBatteryOptimisation())}  Battery not optimised",
-            "${mark(canUseFullScreen())}  Full-screen alerts (Fake AOD only)",
+            "${mark(canUseFullScreen())}  Showing over the lock screen",
         ).joinToString("\n")
     }
 
@@ -556,8 +560,15 @@ class MainActivity : Activity() {
     private fun hasNotificationPermission() = Build.VERSION.SDK_INT < 33 ||
         checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun hasNotificationAccess() = getSystemService(NotificationManager::class.java)
-        .isNotificationListenerAccessGranted(ComponentName(this, LyricsListenerService::class.java))
+    private fun hasNotificationAccess(): Boolean {
+        val me = ComponentName(this, LyricsListenerService::class.java)
+        if (Build.VERSION.SDK_INT >= 27) {
+            return getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(me)
+        }
+        // Android 8.0: read the list of allowed listeners directly.
+        val list = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        return list.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
 
     private fun canUseFullScreen() =
         Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
@@ -590,6 +601,24 @@ class MainActivity : Activity() {
         } else {
             openAppSettings()
         }
+    }
+
+    /** What this phone's maker does to background apps, and what to change. */
+    private fun brandHint(): String = when (Build.MANUFACTURER.lowercase()) {
+        "oppo", "realme", "oneplus" ->
+            "ColorOS closes background apps aggressively: in App info turn on Auto launch, and lock " +
+                "AOD Lyrics in Recents (long-press its card, tap Lock)."
+        "xiaomi", "redmi", "poco" ->
+            "MIUI/HyperOS: in App info set Battery saver to No restrictions and turn on Autostart, " +
+                "and lock AOD Lyrics in Recents."
+        "samsung" ->
+            "Samsung: in Settings > Battery > Background usage limits, add AOD Lyrics to Never " +
+                "sleeping apps."
+        "vivo", "iqoo" ->
+            "vivo: allow Auto-start and High background power consumption for AOD Lyrics in iManager/Settings."
+        "huawei", "honor" ->
+            "Huawei/Honor: in Battery > App launch, set AOD Lyrics to Manage manually and allow all three."
+        else -> "If lyrics stop after a while, your phone may be closing background apps: see the link below."
     }
 
     private fun openAppSettings() {

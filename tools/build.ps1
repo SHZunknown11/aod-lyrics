@@ -109,6 +109,9 @@ $ErrorActionPreference = 'Stop'
 if ($buildExit -ne 0) { Fail "Build failed. Details: logs\build-log.txt" }
 $apk = Join-Path $Root 'app\build\outputs\apk\release\app-release.apk'
 Copy-Item $apk (Join-Path $Root 'AodLyrics.apk') -Force
+# The file people download (signed with the permanent key when it's on this computer).
+New-Item -ItemType Directory -Force -Path (Join-Path $Root 'download') | Out-Null
+Copy-Item $apk (Join-Path $Root 'download\AodLyrics.apk') -Force
 Write-Host "    built: $apk" -ForegroundColor Green
 
 if ($SkipInstall) { "BUILD_OK" | Set-Content (Join-Path $Logs 'status.txt'); Stop-Transcript | Out-Null; exit 0 }

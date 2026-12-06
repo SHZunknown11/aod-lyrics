@@ -27,11 +27,23 @@ jobs:
       - name: Build APK
         run: gradle assembleRelease --no-daemon
 
-      - name: Name the APK after the version
+      # This build only checks that the code compiles. The APK people download is the one in
+      # download/AodLyrics.apk, built and signed on the maintainer's computer with the permanent
+      # key (so every version installs over the last); fall back to this build if it's missing.
+      - name: Pick the APK to publish
         id: apk
         run: |
           VERSION=$(grep '^VERSION_NAME=' version.properties | cut -d= -f2)
-          cp app/build/outputs/apk/release/app-release.apk "AodLyrics-$VERSION.apk"
+          if [ -f download/AodLyrics.apk ]; then
+            SRC=download/AodLyrics.apk
+            # Refuse to publish a leftover APK from an older version.
+            AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+            "$AAPT" dump badging "$SRC" | grep -q "versionName='$VERSION'" || { echo "download/AodLyrics.apk is not version $VERSION"; exit 1; }
+          else
+            SRC=app/build/outputs/apk/release/app-release.apk
+          fi
+          cp "$SRC" "AodLyrics-$VERSION.apk"
+          cp "$SRC" AodLyrics.apk
           echo "file=AodLyrics-$VERSION.apk" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
@@ -48,5 +60,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.apk.outputs.file }}
+          # AodLyrics.apk keeps the same name every release, so
+          # https://github.com/SHZunknown11/aod-lyrics/releases/latest/download/AodLyrics.apk
+          # always gives the newest version.
+          files: |
+            ${{ steps.apk.outputs.file }}
+            AodLyrics.apk
           generate_release_notes: true

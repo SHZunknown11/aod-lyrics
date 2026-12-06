@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.service.notification.StatusBarNotification
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -41,7 +42,8 @@ object NavReader {
         val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         NavState.remainingM = if (max > 0) max - e.getInt(Notification.EXTRA_PROGRESS, 0) else -1
         NavState.arrow = runCatching {
-            val icon = e.getParcelable(Notification.EXTRA_LARGE_ICON, Icon::class.java)
+            val icon = if (Build.VERSION.SDK_INT >= 33) e.getParcelable(Notification.EXTRA_LARGE_ICON, Icon::class.java)
+                else @Suppress("DEPRECATION") (e.getParcelable<android.os.Parcelable>(Notification.EXTRA_LARGE_ICON) as? Icon)
             icon?.loadDrawable(ctx)?.let { d ->
                 val size = 144
                 android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888).also { b ->

@@ -3,6 +3,19 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [0.9.1] - 2026-12-06
+### Added
+- Download link that always gives the newest version, with a QR code, in the README.
+- Releases are signed with one permanent key, so new versions install over old ones.
+- Setup card: advice for your phone's brand on keeping the app running (OPPO, OnePlus, realme,
+  Xiaomi, Samsung, vivo, Huawei/Honor) and a link to dontkillmyapp.com for the rest.
+
+### Changed
+- Runs on Android 8.0 and newer (was 10): fallbacks for showing over the lock screen, waking the
+  screen, font weights, notification-access check, Google Maps' turn arrow and location updates.
+- Setup wording: "Showing over the lock screen" (needed on Android 14+ for the lyrics page).
+- The short lyric line in the phone's own AOD is described as tested on ColorOS.
+
 ## [0.9.0] - 2026-12-06
 ### Added
 - Directions on the lyrics page while Google Maps navigates: the top half shows the next turn

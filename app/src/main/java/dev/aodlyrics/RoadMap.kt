@@ -400,7 +400,7 @@ class RoadMapView(context: Context) : View(context) {
     private val speedNum = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 700, false)
+        typeface = Fonts.weight(700)
         fontFeatureSettings = "tnum"
     }
     private val speedUnit = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -110,14 +110,29 @@ class FakeAodActivity : Activity() {
 
     // ---- Lifecycle ---------------------------------------------------------------------------
 
+    // Android 8.0 has no setShowWhenLocked/setTurnScreenOn yet: the window flags do the same.
+    @Suppress("DEPRECATION")
+    private fun showWhenLocked(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(on)
+        else if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun turnScreenOn(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(on)
+        else if (on) window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
-        setShowWhenLocked(true)
+        showWhenLocked(true)
         window.setWindowAnimations(0)
         if (alwaysOn) {
             // Always-on mode: the page wakes the screen once and keeps it on while music plays.
-            setTurnScreenOn(true)
+            turnScreenOn(true)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         // "When I wake the screen" mode: the screen already is on and times out as usual.
@@ -132,7 +147,9 @@ class FakeAodActivity : Activity() {
                         ?.let { preferredDisplayModeId = it.modeId }
                 }
             }
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         buildUi()
@@ -150,7 +167,7 @@ class FakeAodActivity : Activity() {
         showing = true
         // Wake the screen only for the first appearance. If this stayed on, Android would turn
         // the screen back on every time the page resumes, so the power button couldn't switch it off.
-        handler.postDelayed({ setTurnScreenOn(false) }, 1000)
+        handler.postDelayed({ turnScreenOn(false) }, 1000)
         LyricsState.addListener(stateListener)
         navShown = !NavState.shown() // force renderNav() to set the panel up for this resume
         render(animate = false)
@@ -194,7 +211,7 @@ class FakeAodActivity : Activity() {
 
     private fun buildUi() {
         val side = dp(28)
-        val regular = Typeface.create(Typeface.DEFAULT, 400, false)
+        val regular = Fonts.weight(400)
 
         val clock = TextClock(this).apply {
             format12Hour = "h:mm"
@@ -371,7 +388,7 @@ class FakeAodActivity : Activity() {
             return
         }
         val size = Prefs.aodTextSize.toFloat()
-        val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+        val bold = Fonts.weight(700)
         // A Persian (right-to-left) song mirrors the whole page: clock, lyrics and song on the right.
         val rtl = TextMatch.mostlyRtl(lines.map { it.text })
         content.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -468,7 +485,7 @@ class FakeAodActivity : Activity() {
     //   lyrics (bottom half)
 
     private fun buildNavPanel(regular: Typeface): LinearLayout {
-        val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+        val bold = Fonts.weight(700)
         navArrow = ImageView(this).apply {
             colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -621,8 +638,15 @@ class FakeAodActivity : Activity() {
         RoadData.removeListener(roadsLoaded)
     }
 
-    // Real fixes are ignored during a test drive.
-    private val locationListener = LocationListener { if (!SimDrive.active) onFix(it) }
+    // Real fixes are ignored during a test drive. All four methods are spelled out: before
+    // Android 11 the other three have no default and a lambda would crash when they're called.
+    private val locationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) { if (!SimDrive.active) onFix(location) }
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+    }
 
     private fun onFix(loc: Location) {
         val prev = lastFix

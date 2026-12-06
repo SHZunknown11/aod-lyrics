@@ -3,7 +3,27 @@
 Synced lyrics for the song playing in **YouTube Music**, shown on a battery-friendly
 lock-screen page that takes over when the screen turns off.
 
-Android 10+ · Kotlin · no third-party libraries · tested on an Oppo Reno 12 Pro (ColorOS 16 / Android 16)
+Android 8.0 or newer, any brand · Kotlin · no third-party libraries · tested on an Oppo Reno 12 Pro (ColorOS 16 / Android 16)
+
+## Download
+
+**[Download AodLyrics.apk](https://github.com/SHZunknown11/aod-lyrics/releases/latest/download/AodLyrics.apk)**
+(always the latest version) or scan this with your phone's camera:
+
+<img src="docs/download-qr.png" alt="QR code linking to the latest AodLyrics.apk" width="160">
+
+1. Open the downloaded file. If the phone asks, allow your browser or Files app to
+   **install unknown apps** (Android asks once).
+2. Open **AOD Lyrics**, go to **Settings → Setup** and tap each button until it shows ✅:
+   notifications, notification access, battery not optimised, showing over the lock screen.
+   The Setup card also says what your phone's brand needs to keep it running.
+3. Play a song in YouTube Music and lock the phone.
+
+New versions install over the old one; your settings and saved lyrics stay. Older versions are
+on the [Releases](https://github.com/SHZunknown11/aod-lyrics/releases) page.
+
+Works on every brand for the lyrics page and directions. The extra lyric line in the phone's own
+always-on display needs an AOD that shows what's playing (tested on OPPO/OnePlus/realme ColorOS).
 
 ## Features
 
@@ -64,7 +84,10 @@ With Android Studio instead: File → Open this folder → Run.
 - Every change is listed in **`CHANGELOG.md`**.
 - To release: bump both values, add a changelog entry, commit, then
   `git tag vX.Y.Z && git push origin main --tags`.
-  GitHub Actions builds the APK and publishes it on the **Releases** page as `AodLyrics-X.Y.Z.apk`.
+  GitHub Actions publishes **`download/AodLyrics.apk`** on the **Releases** page (as
+  `AodLyrics-X.Y.Z.apk` and as `AodLyrics.apk` for the always-latest link). That APK is built by
+  `Build and install.bat` and signed with the permanent key in the `AodLyrics-signing` folder next to
+  this project; keep a backup of that folder, and never add it to the repository.
 - Every push to `main` is built too; the APK is under the workflow run's artifacts.
 
 ## Notes
