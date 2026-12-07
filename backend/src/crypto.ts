@@ -68,7 +68,8 @@ function trim(b: Uint8Array): Uint8Array {
 
 // --- Passwords (PBKDF2-HMAC-SHA256), format: pbkdf2$iters$saltB64$hashB64 ---
 
-export async function hashPassword(password: string, iters = 120000): Promise<string> {
+// Cloudflare Workers allow at most 100,000 PBKDF2 iterations.
+export async function hashPassword(password: string, iters = 100000): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const dk = await pbkdf2(password, salt, iters);
   return `pbkdf2$${iters}$${b64encode(salt)}$${b64encode(dk)}`;
