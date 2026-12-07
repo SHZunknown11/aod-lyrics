@@ -14,6 +14,13 @@ Android 8.0 or newer, any brand · Kotlin · no third-party libraries · tested 
 
 1. Open the downloaded file. If the phone asks, allow your browser or Files app to
    **install unknown apps** (Android asks once).
+
+   **If Google Play Protect says "App blocked to protect your device":** this is expected. Play
+   Protect warns about every app installed from outside the Play Store that can read
+   notifications, and AOD Lyrics needs notification access to see which song is playing. To
+   install: tap **More details → Install anyway** if it's offered. If not, open the **Play Store**
+   → your profile picture → **Play Protect** → ⚙️ → turn off **Scan apps with Play Protect**,
+   install the APK, then turn it back on.
 2. Open **AOD Lyrics**, go to **Settings → Setup** and tap each button until it shows ✅:
    notifications, notification access, battery not optimised, showing over the lock screen.
    The Setup card also says what your phone's brand needs to keep it running.
