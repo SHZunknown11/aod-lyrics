@@ -91,7 +91,7 @@ class DebugReceiver : BroadcastReceiver() {
         if (intent.hasExtra("seek_ms")) engine?.controller?.transportControls?.seekTo(intent.getLongExtra("seek_ms", 0L))
         if (intent.getBooleanExtra("search_again", false)) engine?.searchAgain()
         // Developer server: point at a test server, run a sync now, or show the terms again.
-        intent.getStringExtra("api_base")?.let { Prefs.apiBaseOverride = it; Prefs.deviceToken = ""; Log.i("AodLyrics", "API base: ${Api.base}") }
+        intent.getStringExtra("api_base")?.let { Prefs.apiBaseOverride = it; Prefs.deviceToken = ""; Prefs.lastConfigFetch = 0L; Log.i("AodLyrics", "API base: ${Api.base}") }
         if (intent.getBooleanExtra("sync_now", false)) Thread {
             val ok = runCatching { SyncJob.runOnce(context.applicationContext) }.getOrElse { Log.w("AodLyrics", "sync: $it"); false }
             Log.i("AodLyrics", "Sync now: ok=$ok token=${Prefs.deviceToken.isNotBlank()} config=v${Prefs.configVersion} " +

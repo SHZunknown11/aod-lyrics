@@ -3,6 +3,12 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.0.1] - 2026-12-07
+### Changed
+- Connected to the live server (aodlyrics-backend.mochi-kitchen.workers.dev): phones register, receive
+  the signed settings, send feedback and crash reports, and get update notices.
+- Settings are fetched again on the next sync if none had been published yet.
+
 ## [1.0.0] - 2026-12-06
 ### Added
 - Terms of Use and Privacy Policy before first use: the full text, "Agree and continue" once read to

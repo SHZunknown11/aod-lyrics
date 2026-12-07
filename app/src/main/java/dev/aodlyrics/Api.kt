@@ -22,8 +22,7 @@ object Api {
     private const val TAG = "AodLyrics"
 
     /** The server address built into this version. Empty = no server yet (everything stays local). */
-    // Filled in once the Worker is deployed (its address is only known after the first deploy).
-    const val DEFAULT_BASE = ""
+    const val DEFAULT_BASE = "https://aodlyrics-backend.mochi-kitchen.workers.dev"
 
     val base: String
         get() = Prefs.apiBaseOverride.takeIf { it.startsWith("https://") }?.trimEnd('/') ?: DEFAULT_BASE
@@ -77,9 +76,13 @@ object Api {
     /** Downloads the signed settings and applies them if the signature checks out. */
     fun refreshConfig(): Boolean {
         val res = call("/v1/config") ?: return false
-        Prefs.lastConfigFetch = System.currentTimeMillis()
-        if (res.isNull("config")) return true    // nothing published yet
-        return RemoteConfig.accept(res.optInt("version"), res.optString("config"), res.optString("signature"))
+        if (res.isNull("config")) return true    // nothing published yet: ask again next sync
+        val version = res.optInt("version")
+        // Already have it, or a newer good one arrived: done until the next poll.
+        val ok = version <= Prefs.configVersion ||
+            RemoteConfig.accept(version, res.optString("config"), res.optString("signature"))
+        if (ok) Prefs.lastConfigFetch = System.currentTimeMillis()
+        return ok
     }
 
     /** Asks whether a newer version is meant for this phone (staged rollouts decide per install). */
