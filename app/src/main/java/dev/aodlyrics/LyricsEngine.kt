@@ -319,7 +319,6 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
                     Intent.ACTION_SCREEN_ON -> {
                         val byUs = SystemClock.elapsedRealtime() - ourWakeAt < 4000
                         if (!byUs) suppressed = false // the person woke the phone
-                        if (!byUs) PreciseLocation.captureIfDue(ctx) // phones with no lock screen never send USER_PRESENT
                         if (Prefs.showWhen == Prefs.SHOW_ON_WAKE && !byUs) {
                             // Give fingerprint/face unlock a moment; only show on the lock screen.
                             handler.postDelayed({ if (keyguardLocked()) maybeLaunchFakeAod() }, 250)
@@ -328,8 +327,6 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
                     Intent.ACTION_USER_PRESENT -> {
                         suppressed = false
                         lastUnlockAt = SystemClock.elapsedRealtime()
-                        // Refresh the location each time the phone is unlocked (throttled inside).
-                        PreciseLocation.captureIfDue(ctx)
                     }
                 }
             }

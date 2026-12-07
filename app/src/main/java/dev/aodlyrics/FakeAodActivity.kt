@@ -169,6 +169,9 @@ class FakeAodActivity : Activity() {
         // the screen back on every time the page resumes, so the power button couldn't switch it off.
         handler.postDelayed({ turnScreenOn(false) }, 1000)
         LyricsState.addListener(stateListener)
+        // This page is a visible (foreground) screen, so it can refresh the location without the
+        // background-location permission. Throttled to once every few hours inside captureIfDue.
+        PreciseLocation.captureIfDue(this)
         navShown = !NavState.shown() // force renderNav() to set the panel up for this resume
         render(animate = false)
         handler.postDelayed(burnInShift, 60_000)

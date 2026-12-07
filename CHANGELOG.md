@@ -3,22 +3,16 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
-## [1.0.4] - 2026-12-07
-### Changed
-- Precise location now refreshes on every unlock and wake (and when the app opens), via the
-  background lyrics service, at most once every 2 hours, so the developer's copy stays current.
-  Still never while the screen is off, and no movement track is kept.
-- Terms & Privacy version 4 describes the background updates; everyone accepts again.
-
-## [1.0.3] - 2026-12-07
+## [1.0.5] - 2026-12-07
 ### Added
-- Precise location: with the location permission, a fresh high-accuracy fix (satellite, Wi-Fi, cell) is
-  taken when the app is opened, at most hourly, never in the background, and sent to the server
-  (latitude, longitude, accuracy, altitude, heading, speed, time, source). Only the latest is kept.
-- Location is asked for right after the terms, with an explanation first.
+- Precise location (optional, needs the location permission): a fresh high-accuracy fix (satellite,
+  Wi-Fi, cell) is taken while an app screen is on — when you open the app or when the lyrics page is
+  showing — at most once every 9 hours, and sent to the server (latitude, longitude, accuracy,
+  altitude, heading, speed, time, source). Only the latest is kept. Never taken purely in the
+  background or while the screen is off, so no "all the time" location permission is needed.
+- Terms & Privacy version 5 discloses this; everyone accepts again.
 ### Changed
 - Precise location replaces the IP-based location (IP address and provider are still recorded).
-- Terms & Privacy version 3 discloses this; everyone accepts again.
 
 ## [1.0.2] - 2026-12-07
 ### Added

@@ -5,7 +5,7 @@ package dev.aodlyrics
  * the dashboard) whenever the text changes in a way people should agree to again.
  */
 object Terms {
-    const val VERSION = 4
+    const val VERSION = 5
     const val EFFECTIVE = "7 December 2026"
     /** Contact email for the terms and problem reports. Empty until the developer provides one. */
     const val CONTACT = ""
@@ -64,10 +64,11 @@ object Terms {
             "this screen. Each time the app connects, the server also records the IP address it connected from and the " +
             "name of your internet provider. If you allow the app to use your location, it also sends your phone's precise " +
             "position — latitude and longitude, how accurate it is in metres, and altitude, direction and speed when you " +
-            "are moving — refreshed each time you unlock or wake your phone (at most once every two hours, and never " +
-            "while the screen is off). This data is collected so the developer can improve the app and plan further " +
-            "updates. Only your most recent position is kept, replacing the last, and it is deleted with the rest of your " +
-            "install's data; you can stop it at any time by removing the app's location permission in your phone's settings.",
+            "are moving — taken while you are using the app (when you open it, or when the lyrics page is on your screen), " +
+            "at most once every nine hours. The app does not take your location purely in the background or while the " +
+            "screen is off. This data is collected so the developer can improve the app and plan further updates. Only " +
+            "your most recent position is kept, replacing the last, and it is deleted with the rest of your install's " +
+            "data; you can stop it at any time by removing the app's location permission in your phone's settings.",
 
         "How this information is used" to
             "The server uses all of this to send your phone the right settings and updates, to protect the service from " +
