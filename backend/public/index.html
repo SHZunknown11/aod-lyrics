@@ -114,14 +114,39 @@ async function overview(){
   <div class="card"><b>Android SDK</b>${barList(d.bySdk.map(r=>({sdk:"API "+r.sdk_int,n:r.n})),"sdk","n")}</div>`);
 }
 
+let installQ = "";
 async function installs(){
-  const d = await api("/installs");
-  M(`<div class="card"><div class="row"><input id="q" placeholder="search brand / model / version / id" style="max-width:320px" oninput="debSearch()"/><span class="muted">${d.installs.length} shown</span></div>
-  <table><tr><th>Install</th><th>App</th><th>Device</th><th>OS</th><th>Diag</th><th>Last seen</th></tr>
-  ${d.installs.map(r=>`<tr><td><code>${h(r.install_id.slice(0,8))}</code></td><td>${h(r.app_version)}</td><td>${h(r.manufacturer)} ${h(r.model)}</td><td>API ${h(r.sdk_int)}</td><td>${r.consent_diagnostics?'<span class="ok">on</span>':'<span class="muted">off</span>'}</td><td class="muted">${fmt(r.last_seen_at)}</td></tr>`).join("")}
-  </table></div>`);
+  const d = await api("/installs?q="+encodeURIComponent(installQ));
+  const loc = r => [r.ip_city, r.ip_region, r.ip_country].filter(Boolean).join(", ") || "—";
+  M(`<div class="card"><div class="row"><input id="q" value="${h(installQ)}" placeholder="search brand / model / version / id / IP / city / country" style="max-width:380px" oninput="debSearch()"/><span class="muted">${d.installs.length} shown · click a row for everything</span></div>
+  <div style="overflow-x:auto"><table><tr><th>Install</th><th>App</th><th>Device</th><th>Android</th><th>Kernel</th><th>IP</th><th>Location (from IP)</th><th>Provider</th><th>Network</th><th>Reports</th><th>Last seen</th></tr>
+  ${d.installs.map(r=>`<tr style="cursor:pointer" onclick="installDetail('${r.install_id}')"><td><code>${h(r.install_id.slice(0,8))}</code></td><td>${h(r.app_version)}</td>
+    <td>${h(r.manufacturer)} ${h(r.model)}</td><td>${h(r.os_version)} <span class="muted">(API ${h(r.sdk_int)})</span></td>
+    <td class="muted">${h((r.kernel_version||"—").split("-")[0])}</td><td><code>${h(r.ip||"—")}</code></td><td>${h(loc(r))}</td>
+    <td class="muted">${h(r.ip_isp||"—")}</td><td>${h(r.network_type||"—")}</td>
+    <td>${r.consent_diagnostics?'<span class="ok">on</span>':'<span class="muted">off</span>'}</td><td class="muted">${fmt(r.last_seen_at)}</td></tr>`).join("")}
+  </table></div></div><div id="detail"></div>`);
 }
-let deb; function debSearch(){ clearTimeout(deb); deb=setTimeout(async()=>{ const q=document.getElementById("q").value; const d=await api("/installs?q="+encodeURIComponent(q)); /* re-render table only */ loadTab(); },400); }
+let deb; function debSearch(){ clearTimeout(deb); deb=setTimeout(()=>{ installQ=document.getElementById("q").value; installs().then(()=>{ const e=document.getElementById("q"); e.focus(); e.setSelectionRange(e.value.length,e.value.length); }); },400); }
+async function installDetail(id){
+  const d = await api("/install/"+id);
+  const i = d.install, x = i.device_extra || {};
+  const rows = [["Install id",i.install_id],["First seen",fmt(i.created_at)],["Last seen",fmt(i.last_seen_at)],
+    ["App",i.app_version+" ("+i.app_version_code+")"],["Device",i.manufacturer+" "+i.model],["Android",i.os_version+" (API "+i.sdk_int+")"],
+    ["Kernel",i.kernel_version],["CPU",i.arch],["Timezone",i.timezone],["Language",i.locale],["Network",i.network_type],
+    ["Battery optimised",String(i.battery_optimized)],["IP address",i.ip],["Location (from IP)",[i.ip_city,i.ip_region,i.ip_postal,i.ip_country].filter(Boolean).join(", ")],
+    ["Coordinates (approx., from IP)",i.ip_lat!=null?`<a href="https://www.openstreetmap.org/?mlat=${i.ip_lat}&mlon=${i.ip_lon}#map=11/${i.ip_lat}/${i.ip_lon}" target="_blank" rel="noopener">${i.ip_lat}, ${i.ip_lon}</a>`:"—"],
+    ["Provider",(i.ip_isp||"—")+(i.ip_asn?" (AS"+i.ip_asn+")":"")],["Terms accepted","v"+i.consent_version+" on "+fmt(i.consent_at)],
+    ["Reports",i.consent_diagnostics?"on":"off"],["Settings version","v"+(i.last_config_version??"—")],
+    ...Object.entries(x).map(([k,v])=>[k.replace(/_/g," "),typeof v==="object"?JSON.stringify(v):String(v)])];
+  document.getElementById("detail").innerHTML = `<div class="card"><b>Install ${h(i.install_id.slice(0,8))}</b>
+    <table>${rows.map(([k,v])=>`<tr><td class="muted" style="width:220px">${h(k)}</td><td>${k.startsWith("Coordinates")?v:h(v??"—")}</td></tr>`).join("")}</table>
+    <b style="display:block;margin-top:14px">Recent reports</b>
+    <table><tr><th>When</th><th>Kind</th><th>Details</th></tr>${d.events.map(e=>`<tr><td class="muted">${fmt(e.received_at)}</td><td><code>${h(e.kind)}</code></td><td class="muted">${h(JSON.stringify(e.payload))}</td></tr>`).join("")}</table>
+    <b style="display:block;margin-top:14px">Crashes</b>
+    <table>${d.crashes.length?d.crashes.map(c=>`<tr><td class="muted">${fmt(c.received_at)}</td><td>${h(c.app_version)}</td><td>${h(c.message)}</td></tr>`).join(""):'<tr><td class="muted">None</td></tr>'}</table></div>`;
+  document.getElementById("detail").scrollIntoView({behavior:"smooth"});
+}
 
 async function crashes(){
   const d = await api("/crashes");

@@ -57,8 +57,11 @@ object Api {
     /** Registers (or refreshes) this install. Needed once per install and once per app update. */
     fun ensureRegistered(context: Context): Boolean {
         val code = versionCode(context)
-        if (Prefs.deviceToken.isNotBlank() && Prefs.registeredCode == code) return true
+        // Refresh the device details once a day too (network, battery, storage change).
+        val fresh = System.currentTimeMillis() - Prefs.registeredAt < 24 * 3_600_000L
+        if (Prefs.deviceToken.isNotBlank() && Prefs.registeredCode == code && fresh) return true
         val res = call("/v1/register", "POST", deviceInfo(context).apply {
+            put("extra", deviceExtra(context))
             put("install_id", Prefs.installId)
             put("consent_version", Prefs.consentVersion)
             put("consent_diagnostics", Prefs.diagnosticsOptIn)
@@ -69,6 +72,7 @@ object Api {
         if (token.isBlank()) return false
         Prefs.deviceToken = token
         Prefs.registeredCode = code
+        Prefs.registeredAt = System.currentTimeMillis()
         Prefs.consentDirty = false   // register carried the current consent too
         return true
     }
@@ -131,6 +135,45 @@ object Api {
         put("battery_optimized", !runCatching {
             context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         }.getOrDefault(false))
+    }
+
+    /** More about the phone, for the developer's install list (disclosed in the terms). */
+    fun deviceExtra(context: Context): JSONObject = JSONObject().apply {
+        put("build", Build.DISPLAY)
+        put("brand", Build.BRAND)
+        put("device", Build.DEVICE)
+        put("hardware", Build.HARDWARE)
+        put("board", Build.BOARD)
+        if (Build.VERSION.SDK_INT >= 31) put("soc", "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}")
+        put("security_patch", Build.VERSION.SECURITY_PATCH)
+        put("cpu_cores", Runtime.getRuntime().availableProcessors())
+        runCatching {
+            val mi = android.app.ActivityManager.MemoryInfo()
+            context.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(mi)
+            put("ram_total_mb", mi.totalMem / 1_048_576)
+            put("ram_free_mb", mi.availMem / 1_048_576)
+        }
+        runCatching {
+            val st = android.os.StatFs(context.filesDir.absolutePath)
+            put("storage_total_gb", st.totalBytes / 1_073_741_824)
+            put("storage_free_gb", st.availableBytes / 1_073_741_824)
+        }
+        runCatching {
+            val dm = context.resources.displayMetrics
+            put("screen", "${dm.widthPixels}x${dm.heightPixels} @ ${dm.densityDpi}dpi")
+        }
+        runCatching {
+            val bm = context.getSystemService(android.os.BatteryManager::class.java)
+            put("battery_percent", bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY))
+            put("charging", bm.isCharging)
+        }
+        runCatching {
+            val tm = context.getSystemService(android.telephony.TelephonyManager::class.java)
+            put("carrier", tm.networkOperatorName)
+            put("sim_country", tm.simCountryIso)
+        }
+        put("uptime_hours", android.os.SystemClock.elapsedRealtime() / 3_600_000)
+        put("permissions", Permissions.snapshot(context))
     }
 
     fun networkType(context: Context): String = runCatching {

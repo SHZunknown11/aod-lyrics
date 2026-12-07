@@ -3,6 +3,14 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.0.2] - 2026-12-07
+### Added
+- Install details for the developer: IP address, approximate location and provider from the IP
+  (Cloudflare), kernel, build, security patch, chip, memory, storage, screen, battery, carrier, uptime and
+  permissions. Refreshed daily. Dashboard install list shows them; click a row for everything.
+### Changed
+- Terms & Privacy version 2 discloses the above; everyone is asked to accept it again.
+
 ## [1.0.1] - 2026-12-07
 ### Changed
 - Connected to the live server (aodlyrics-backend.mochi-kitchen.workers.dev): phones register, receive

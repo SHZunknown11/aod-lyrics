@@ -151,6 +151,10 @@ object Prefs {
         get() = sp.getInt("registered_code", 0)
         set(v) = sp.edit().putInt("registered_code", v).apply()
 
+    var registeredAt: Long
+        get() = sp.getLong("registered_at", 0L)
+        set(v) = sp.edit().putLong("registered_at", v).apply()
+
     /** A different server address, for testing only (set over USB). Empty = the built-in one. */
     var apiBaseOverride: String
         get() = sp.getString("api_base", "") ?: ""

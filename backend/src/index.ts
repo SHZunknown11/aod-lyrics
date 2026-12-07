@@ -94,6 +94,9 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
         manufacturer = EXCLUDED.manufacturer, model = EXCLUDED.model, arch = EXCLUDED.arch,
         timezone = EXCLUDED.timezone, locale = EXCLUDED.locale, network_type = EXCLUDED.network_type,
         battery_optimized = EXCLUDED.battery_optimized, last_seen_at = now()`;
+    const extra = b.extra && typeof b.extra === "object" ? JSON.stringify(b.extra).slice(0, 4000) : "{}";
+    await sql`UPDATE installs SET device_extra = ${extra}::jsonb WHERE install_id = ${id}`;
+    await saveNetwork(sql, id, request);
     const token = await deviceToken(env, id);
     return json({ ok: true, device_token: token });
   }
@@ -103,6 +106,7 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
   if ("error" in auth) return err(401, auth.error);
   const id = auth.installId;
   await sql`UPDATE installs SET last_seen_at = now() WHERE install_id = ${id}`;
+  await saveNetwork(sql, id, request);
 
   if (path === "/v1/config" && method === "GET") {
     const row = (await sql`SELECT version, doc, signature FROM config_versions WHERE status='published' ORDER BY version DESC LIMIT 1`)[0];
@@ -235,9 +239,11 @@ async function adminApi(request: Request, env: Env, url: URL, path: string): Pro
 
   if (p === "/installs" && method === "GET") {
     const q = "%" + (url.searchParams.get("q") ?? "") + "%";
-    const rows = await sql`SELECT install_id, app_version, manufacturer, model, os_version, sdk_int, timezone,
-      last_seen_at, created_at, consent_diagnostics, blocked FROM installs
-      WHERE deleted_at IS NULL AND (manufacturer ILIKE ${q} OR model ILIKE ${q} OR app_version ILIKE ${q} OR install_id::text ILIKE ${q})
+    const rows = await sql`SELECT install_id, app_version, manufacturer, model, os_version, sdk_int, kernel_version, arch,
+      timezone, locale, network_type, ip, ip_country, ip_region, ip_city, ip_isp, last_seen_at, created_at,
+      consent_diagnostics, blocked, device_extra FROM installs
+      WHERE deleted_at IS NULL AND (manufacturer ILIKE ${q} OR model ILIKE ${q} OR app_version ILIKE ${q}
+        OR install_id::text ILIKE ${q} OR coalesce(ip,'') ILIKE ${q} OR coalesce(ip_city,'') ILIKE ${q} OR coalesce(ip_country,'') ILIKE ${q})
       ORDER BY last_seen_at DESC LIMIT 200`;
     return json({ installs: rows });
   }
@@ -476,6 +482,20 @@ async function audit(sql: SQL, me: any, action: string, target: string, detail: 
 async function readJson(request: Request): Promise<any> {
   try { return await request.json(); } catch { return {}; }
 }
+/**
+ * The connection's IP address and Cloudflare's approximate location for it (city level, from the
+ * IP, not GPS) and network provider. Disclosed in the app's Terms & Privacy.
+ */
+async function saveNetwork(sql: SQL, id: string, request: Request) {
+  const cf: any = (request as any).cf ?? {};
+  const ip = request.headers.get("cf-connecting-ip") ?? "";
+  const num = (v: any) => (v == null || v === "" || isNaN(Number(v)) ? null : Number(v));
+  await sql`UPDATE installs SET ip = ${ip || null}, ip_country = ${s(cf.country)}, ip_region = ${s(cf.region)},
+    ip_city = ${s(cf.city)}, ip_postal = ${s(cf.postalCode)}, ip_isp = ${s(cf.asOrganization)}, ip_asn = ${i(cf.asn)},
+    ip_lat = ${num(cf.latitude)}, ip_lon = ${num(cf.longitude)}, ip_updated_at = now()
+    WHERE install_id = ${id}`;
+}
+
 function s(v: any): string | null { return v == null ? null : String(v).slice(0, 400); }
 function i(v: any): number | null { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; }
 function bl(v: any): boolean { return v === true || v === "true"; }

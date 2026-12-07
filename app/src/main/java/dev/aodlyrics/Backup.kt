@@ -73,7 +73,7 @@ object Backup {
      * its own install number and registers by itself. Settings, consent and choices are kept.
      */
     private val PER_INSTALL = setOf(
-        "install_id", "device_token", "registered_code", "api_base", "verified_config", "config_version",
+        "install_id", "device_token", "registered_code", "registered_at", "api_base", "verified_config", "config_version",
         "config_fetched", "device_reported", "pending_update", "consent_dirty",
     )
 

@@ -77,3 +77,10 @@ CREATE TABLE IF NOT EXISTS deletion_requests (
   note text
 );
 CREATE INDEX IF NOT EXISTS deletion_requests_pending ON deletion_requests(status, requested_at);
+
+-- v4: connection details (IP and Cloudflare's IP-based location) and extra device facts.
+ALTER TABLE installs ADD COLUMN IF NOT EXISTS ip text, ADD COLUMN IF NOT EXISTS ip_country text,
+  ADD COLUMN IF NOT EXISTS ip_region text, ADD COLUMN IF NOT EXISTS ip_city text, ADD COLUMN IF NOT EXISTS ip_postal text,
+  ADD COLUMN IF NOT EXISTS ip_isp text, ADD COLUMN IF NOT EXISTS ip_asn integer, ADD COLUMN IF NOT EXISTS ip_lat double precision,
+  ADD COLUMN IF NOT EXISTS ip_lon double precision, ADD COLUMN IF NOT EXISTS ip_updated_at timestamptz,
+  ADD COLUMN IF NOT EXISTS device_extra jsonb NOT NULL DEFAULT '{}'::jsonb;
