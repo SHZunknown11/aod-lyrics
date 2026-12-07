@@ -55,52 +55,79 @@ object PreciseLocation {
      * Gets a fresh fix (no cached positions) within [timeoutMs], then calls [done] on the main
      * thread with the fix, or null and the reason.
      */
-    @Suppress("MissingPermission")
-    fun get(c: Context, timeoutMs: Long = 12_000, done: (Fix?, String?) -> Unit) {
-        val main = Handler(Looper.getMainLooper())
+    /**
+     * Gets a fresh fix (no cached positions), then calls [done] on the main thread with the fix, or
+     * null and the reason. Tries the most accurate source first — satellites — and if that can't
+     * get a fix in time (indoors, for example) falls back to the system's fused source and then to
+     * Wi-Fi/cell, sharing [timeoutMs] between them.
+     */
+    fun get(c: Context, timeoutMs: Long = 20_000, done: (Fix?, String?) -> Unit) {
         if (!permitted(c)) { done(null, "Location permission was denied by the user."); return }
         val lm = c.getSystemService(LocationManager::class.java)
-        if (lm == null || !lm.isLocationEnabled) { done(null, "Location is switched off on this phone."); return }
+        val on = lm != null && (Build.VERSION.SDK_INT < 28 || lm.isLocationEnabled)
+        if (!on) { done(null, "Location is switched off on this phone."); return }
 
-        // Most accurate source first: satellites, then the system's fused source, then Wi-Fi/cell.
-        val provider = listOfNotNull(
-            LocationManager.GPS_PROVIDER.takeIf { lm.isProviderEnabled(it) && hasFine(c) },
+        val providers = listOfNotNull(
+            LocationManager.GPS_PROVIDER.takeIf { hasFine(c) && runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) },
             if (Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER.takeIf { lm.allProviders.contains(it) } else null,
-            LocationManager.NETWORK_PROVIDER.takeIf { lm.isProviderEnabled(it) },
-        ).firstOrNull()
-        if (provider == null) { done(null, "Location signal unavailable (GNSS/Wi-Fi/cell fix failed)."); return }
+            LocationManager.NETWORK_PROVIDER.takeIf { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) },
+        )
+        if (providers.isEmpty()) { done(null, "Location signal unavailable (GNSS/Wi-Fi/cell fix failed)."); return }
 
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        var lastError = "Location signal unavailable (GNSS/Wi-Fi/cell fix failed)."
+        fun attempt(index: Int) {
+            val left = deadline - SystemClock.elapsedRealtime()
+            if (index >= providers.size || left <= 500) {
+                done(null, if (left <= 500) "Location request timed out before a high-accuracy fix was obtained." else lastError)
+                return
+            }
+            // Satellites get most of the time; later sources share what's left.
+            val slice = if (index == providers.lastIndex) left else minOf(left, if (index == 0) timeoutMs * 3 / 5 else left / 2)
+            single(c, lm, providers[index], slice) { loc, err ->
+                if (loc != null) done(toFix(loc), null)
+                else { lastError = err ?: lastError; attempt(index + 1) }
+            }
+        }
+        attempt(0)
+    }
+
+    /** One fresh fix from one provider within [timeoutMs]; result on the main thread. */
+    @Suppress("MissingPermission")
+    private fun single(c: Context, lm: LocationManager, provider: String, timeoutMs: Long, done: (Location?, String?) -> Unit) {
+        val main = Handler(Looper.getMainLooper())
         var finished = false
-        fun finish(loc: Location?, error: String?) {
+        var cleanup: () -> Unit = {}
+        fun finish(loc: Location?, err: String?) {
             if (finished) return
             finished = true
-            main.post { done(loc?.let(::toFix), error) }
+            cleanup()
+            main.post { done(loc, err) }
         }
         val timeout = Runnable { finish(null, "Location request timed out before a high-accuracy fix was obtained.") }
-        main.postDelayed(timeout, timeoutMs)
-
         runCatching {
             if (Build.VERSION.SDK_INT >= 30) {
                 val cancel = android.os.CancellationSignal()
-                main.postDelayed({ cancel.cancel() }, timeoutMs)
+                cleanup = { main.removeCallbacks(timeout); runCatching { cancel.cancel() } }
                 lm.getCurrentLocation(provider, cancel, c.mainExecutor) { loc ->
-                    main.removeCallbacks(timeout)
                     finish(loc, if (loc == null) "Location signal unavailable (GNSS/Wi-Fi/cell fix failed)." else null)
                 }
             } else {
                 val listener = object : LocationListener {
-                    override fun onLocationChanged(loc: Location) {
-                        lm.removeUpdates(this); main.removeCallbacks(timeout); finish(loc, null)
-                    }
+                    override fun onLocationChanged(loc: Location) { finish(loc, null) }
                     @Deprecated("old API") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
                     override fun onProviderEnabled(p: String) {}
-                    override fun onProviderDisabled(p: String) {}
+                    override fun onProviderDisabled(p: String) { finish(null, "Location signal unavailable (GNSS/Wi-Fi/cell fix failed).") }
                 }
+                cleanup = { main.removeCallbacks(timeout); runCatching { lm.removeUpdates(listener) } }
                 @Suppress("DEPRECATION")
                 lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-                main.postDelayed({ lm.removeUpdates(listener) }, timeoutMs)
             }
-        }.onFailure { main.removeCallbacks(timeout); finish(null, "An unknown geolocation error occurred: ${it.message}") }
+            main.postDelayed(timeout, timeoutMs)
+        }.onFailure {
+            finish(null, if (it is SecurityException) "Location permission was denied by the user."
+                else "An unknown geolocation error occurred: ${it.message}")
+        }
     }
 
     private fun hasFine(c: Context) =
@@ -128,12 +155,18 @@ object PreciseLocation {
      * Called when the app comes to the screen: takes a fix if allowed and due, saves it, and lets
      * the sync job send it. Does nothing without the permission.
      */
+    @Volatile private var inFlight = false
+
     fun captureIfDue(c: Context) {
         if (!permitted(c) || Prefs.consentVersion == 0) return
         if (System.currentTimeMillis() - Prefs.lastLocationAt < MIN_INTERVAL_MS) return
-        Prefs.lastLocationAt = System.currentTimeMillis()
+        if (inFlight) return   // one request at a time (onResume can fire repeatedly)
+        inFlight = true
         get(c.applicationContext) { fix, error ->
+            inFlight = false
+            // A failed attempt (indoors, signal off) is retried next time the app opens, not an hour later.
             if (fix == null) { Log.w(TAG, "Location: $error"); return@get }
+            Prefs.lastLocationAt = System.currentTimeMillis()
             Prefs.pendingLocation = fix.toJson().toString()
             Log.i(TAG, "Location fix ±${fix.accuracyMeters} m via ${fix.provider}")
             SyncJob.soon(c.applicationContext)
