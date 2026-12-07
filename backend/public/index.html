@@ -109,7 +109,13 @@ async function overview(){
   M(`<div class="grid">
     ${[["Installs",t.installs],["Active 7d",t.active_7d],["Active 24h",t.active_1d],["Crashes 7d",t.crashes_7d],["Events 24h",t.events_1d]].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("")}
   </div>
-  <div class="card"><b>Version distribution</b>${barList(d.byVersion,"app_version","n")}</div>
+  <div class="card"><b>App versions</b>${barList(d.byVersion,"app_version","n")}</div>
+  <div class="card"><b>Android versions</b>${barList(d.byAndroid,"k","n")}</div>
+  <div class="card"><b>Security patch levels</b><p class="muted">Newest first. A new patch can change how Android treats background apps and permissions.</p>${barList(d.byPatch,"k","n")}</div>
+  <div class="card"><b>Phone builds (maker updates)</b>${barList(d.byBuild,"k","n")}</div>
+  <div class="card"><b>Kernels</b>${barList(d.byKernel,"k","n")}</div>
+  <div class="card"><b>Phone models</b>${barList(d.byModel,"k","n")}</div>
+  <div class="card"><b>Countries (from IP)</b>${barList(d.byCountry,"k","n")}</div>
   <div class="card"><b>Manufacturers</b>${barList(d.byBrand,"manufacturer","n")}</div>
   <div class="card"><b>Android SDK</b>${barList(d.bySdk.map(r=>({sdk:"API "+r.sdk_int,n:r.n})),"sdk","n")}</div>`);
 }
@@ -118,15 +124,36 @@ let installQ = "";
 async function installs(){
   const d = await api("/installs?q="+encodeURIComponent(installQ));
   const loc = r => [r.ip_city, r.ip_region, r.ip_country].filter(Boolean).join(", ") || "—";
-  M(`<div class="card"><div class="row"><input id="q" value="${h(installQ)}" placeholder="search brand / model / version / id / IP / city / country" style="max-width:380px" oninput="debSearch()"/><span class="muted">${d.installs.length} shown · click a row for everything</span></div>
-  <div style="overflow-x:auto"><table><tr><th>Install</th><th>App</th><th>Device</th><th>Android</th><th>Kernel</th><th>IP</th><th>Location (from IP)</th><th>Provider</th><th>Network</th><th>Reports</th><th>Last seen</th></tr>
-  ${d.installs.map(r=>`<tr style="cursor:pointer" onclick="installDetail('${r.install_id}')"><td><code>${h(r.install_id.slice(0,8))}</code></td><td>${h(r.app_version)}</td>
-    <td>${h(r.manufacturer)} ${h(r.model)}</td><td>${h(r.os_version)} <span class="muted">(API ${h(r.sdk_int)})</span></td>
-    <td class="muted">${h((r.kernel_version||"—").split("-")[0])}</td><td><code>${h(r.ip||"—")}</code></td><td>${h(loc(r))}</td>
-    <td class="muted">${h(r.ip_isp||"—")}</td><td>${h(r.network_type||"—")}</td>
-    <td>${r.consent_diagnostics?'<span class="ok">on</span>':'<span class="muted">off</span>'}</td><td class="muted">${fmt(r.last_seen_at)}</td></tr>`).join("")}
+  M(`<div class="card"><div class="row"><input id="q" value="${h(installQ)}" placeholder="search brand / model / version / id / IP / city / country" style="max-width:380px" oninput="debSearch()"/><span class="muted">${d.installs.length} shown · every field collected · click a row for its reports</span></div>
+  <div style="overflow-x:auto"><table style="white-space:nowrap"><tr>${INSTALL_COLS.map(c=>`<th>${h(c[0])}</th>`).join("")}</tr>
+  ${d.installs.map(r=>`<tr style="cursor:pointer" onclick="installDetail('${r.install_id}')">${INSTALL_COLS.map(c=>`<td>${c[1](r, r.device_extra||{})}</td>`).join("")}</tr>`).join("")}
   </table></div></div><div id="detail"></div>`);
 }
+const yn = v => v==null ? '<span class="muted">—</span>' : (v===true||v==="true" ? '<span class="ok">yes</span>' : '<span class="muted">no</span>');
+const tx = v => (v==null||v==="") ? '<span class="muted">—</span>' : h(v);
+const INSTALL_COLS = [
+  ["Install", r=>`<code>${h(r.install_id.slice(0,8))}</code>`],
+  ["App", r=>tx(r.app_version)+` <span class="muted">(${tx(r.app_version_code)})</span>`],
+  ["Maker", r=>tx(r.manufacturer)], ["Model", r=>tx(r.model)], ["Brand", (r,x)=>tx(x.brand)], ["Device", (r,x)=>tx(x.device)],
+  ["Android", r=>tx(r.os_version)+` <span class="muted">(API ${tx(r.sdk_int)})</span>`],
+  ["Security patch", (r,x)=>tx(x.security_patch)], ["Build", (r,x)=>tx(x.build)], ["Kernel", r=>tx(r.kernel_version)],
+  ["Chip", (r,x)=>tx(x.soc)], ["Hardware", (r,x)=>tx(x.hardware)], ["Board", (r,x)=>tx(x.board)], ["CPU", r=>tx(r.arch)], ["Cores", (r,x)=>tx(x.cpu_cores)],
+  ["RAM", (r,x)=>x.ram_total_mb!=null?`${h(x.ram_free_mb)} / ${h(x.ram_total_mb)} MB free`:tx(null)],
+  ["Storage", (r,x)=>x.storage_total_gb!=null?`${h(x.storage_free_gb)} / ${h(x.storage_total_gb)} GB free`:tx(null)],
+  ["Screen", (r,x)=>tx(x.screen)], ["Battery", (r,x)=>x.battery_percent!=null?`${h(x.battery_percent)}%${x.charging?" ⚡":""}`:tx(null)],
+  ["Uptime", (r,x)=>x.uptime_hours!=null?h(x.uptime_hours)+" h":tx(null)],
+  ["Carrier", (r,x)=>tx(x.carrier)], ["SIM country", (r,x)=>tx((x.sim_country||"").toUpperCase())], ["Network", r=>tx(r.network_type)],
+  ["IP", r=>`<code>${tx(r.ip)}</code>`], ["City", r=>tx(r.ip_city)], ["Region", r=>tx(r.ip_region)], ["Postal", r=>tx(r.ip_postal)], ["Country", r=>tx(r.ip_country)],
+  ["Map (approx.)", r=>r.ip_lat!=null?`<a href="https://www.openstreetmap.org/?mlat=${r.ip_lat}&mlon=${r.ip_lon}#map=11/${r.ip_lat}/${r.ip_lon}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${(+r.ip_lat).toFixed(3)}, ${(+r.ip_lon).toFixed(3)}</a>`:tx(null)],
+  ["Provider", r=>tx(r.ip_isp)+(r.ip_asn?` <span class="muted">AS${h(r.ip_asn)}</span>`:"")],
+  ["Timezone", r=>tx(r.timezone)], ["Language", r=>tx(r.locale)],
+  ["Notif. access", (r,x)=>yn(x.permissions?.notification_access)], ["Notifications", (r,x)=>yn(x.permissions?.notifications)],
+  ["Full screen", (r,x)=>yn(x.permissions?.full_screen)], ["Battery exempt", (r,x)=>yn(x.permissions?.battery_exempt)], ["Location perm.", (r,x)=>yn(x.permissions?.maps_permission)],
+  ["Battery optimised", r=>yn(r.battery_optimized)], ["Terms", r=>r.consent_version?`v${h(r.consent_version)} <span class="muted">${fmt(r.consent_at)}</span>`:tx(null)],
+  ["Reports", r=>yn(r.consent_diagnostics)], ["Settings", r=>r.last_config_version!=null?"v"+h(r.last_config_version):tx(null)],
+  ["First seen", r=>`<span class="muted">${fmt(r.created_at)}</span>`], ["Last seen", r=>`<span class="muted">${fmt(r.last_seen_at)}</span>`],
+  ["IP updated", r=>`<span class="muted">${fmt(r.ip_updated_at)}</span>`],
+];
 let deb; function debSearch(){ clearTimeout(deb); deb=setTimeout(()=>{ installQ=document.getElementById("q").value; installs().then(()=>{ const e=document.getElementById("q"); e.focus(); e.setSelectionRange(e.value.length,e.value.length); }); },400); }
 async function installDetail(id){
   const d = await api("/install/"+id);

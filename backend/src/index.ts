@@ -234,14 +234,25 @@ async function adminApi(request: Request, env: Env, url: URL, path: string): Pro
     const byVersion = await sql`SELECT app_version, count(*) AS n FROM installs WHERE deleted_at IS NULL GROUP BY app_version ORDER BY n DESC`;
     const byBrand = await sql`SELECT manufacturer, count(*) AS n FROM installs WHERE deleted_at IS NULL GROUP BY manufacturer ORDER BY n DESC LIMIT 12`;
     const bySdk = await sql`SELECT sdk_int, count(*) AS n FROM installs WHERE deleted_at IS NULL GROUP BY sdk_int ORDER BY sdk_int`;
-    return json({ totals, byVersion, byBrand, bySdk });
+    // What changes under the app: Android versions, security patches, phone builds, kernels.
+    const byAndroid = await sql`SELECT 'Android ' || coalesce(os_version,'?') || ' (API ' || coalesce(sdk_int::text,'?') || ')' AS k, count(*) AS n
+      FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 15`;
+    const byPatch = await sql`SELECT coalesce(device_extra->>'security_patch','unknown') AS k, count(*) AS n
+      FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY 1 DESC LIMIT 20`;
+    const byBuild = await sql`SELECT coalesce(manufacturer,'') || ' ' || coalesce(device_extra->>'build','unknown') AS k, count(*) AS n
+      FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 20`;
+    const byKernel = await sql`SELECT coalesce(split_part(kernel_version,'-',1),'unknown') AS k, count(*) AS n
+      FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 15`;
+    const byCountry = await sql`SELECT coalesce(ip_country,'unknown') AS k, count(*) AS n
+      FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 20`;
+    const byModel = await sql`SELECT coalesce(manufacturer,'') || ' ' || coalesce(model,'') AS k, count(*) AS n
+      FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 20`;
+    return json({ totals, byVersion, byBrand, bySdk, byAndroid, byPatch, byBuild, byKernel, byCountry, byModel });
   }
 
   if (p === "/installs" && method === "GET") {
     const q = "%" + (url.searchParams.get("q") ?? "") + "%";
-    const rows = await sql`SELECT install_id, app_version, manufacturer, model, os_version, sdk_int, kernel_version, arch,
-      timezone, locale, network_type, ip, ip_country, ip_region, ip_city, ip_isp, last_seen_at, created_at,
-      consent_diagnostics, blocked, device_extra FROM installs
+    const rows = await sql`SELECT * FROM installs
       WHERE deleted_at IS NULL AND (manufacturer ILIKE ${q} OR model ILIKE ${q} OR app_version ILIKE ${q}
         OR install_id::text ILIKE ${q} OR coalesce(ip,'') ILIKE ${q} OR coalesce(ip_city,'') ILIKE ${q} OR coalesce(ip_country,'') ILIKE ${q})
       ORDER BY last_seen_at DESC LIMIT 200`;
