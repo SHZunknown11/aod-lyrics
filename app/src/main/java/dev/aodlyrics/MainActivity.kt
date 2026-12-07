@@ -791,7 +791,7 @@ class MainActivity : Activity() {
                 runCatching {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_EMAIL, arrayOf(Terms.CONTACT))
+                        if (Terms.CONTACT.isNotBlank()) putExtra(Intent.EXTRA_EMAIL, arrayOf(Terms.CONTACT))
                         putExtra(Intent.EXTRA_SUBJECT, "AOD Lyrics problem report")
                         putExtra(Intent.EXTRA_TEXT, report.toString(2))
                     }, "Send report"))

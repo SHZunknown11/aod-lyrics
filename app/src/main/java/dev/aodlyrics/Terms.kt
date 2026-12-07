@@ -7,7 +7,8 @@ package dev.aodlyrics
 object Terms {
     const val VERSION = 1
     const val EFFECTIVE = "6 December 2026"
-    const val CONTACT = "mohammadtaha1824@gmail.com"
+    /** Contact email for the terms and problem reports. Empty until the developer provides one. */
+    const val CONTACT = ""
 
     /** Heading → paragraph pairs, in reading order. */
     val sections: List<Pair<String, String>> = listOf(
@@ -90,7 +91,7 @@ object Terms {
             "Diagnostics are deleted automatically after 90 days, crash reports after 180 days, and the record of an " +
             "install that has not checked in for 365 days is deleted with everything linked to it. The developer may " +
             "shorten these periods at any time. You can ask for everything linked to your install to be deleted straight " +
-            "away with \"Delete my data from the server\" in Settings, or by writing to the developer.",
+            "away with \"Delete my data from the server\" in Settings.",
 
         "Your choices and rights" to
             "You can read these terms again at any time from Settings. You can switch diagnostics on or off, refuse or " +
@@ -98,7 +99,7 @@ object Terms {
             "and lyrics with a backup, and stop using the app by uninstalling it. Depending on where you live, data " +
             "protection laws such as India's Digital Personal Data Protection Act or the European GDPR may give you further " +
             "rights, for example to access, correct or erase information or to complain to a regulator; to use them, " +
-            "contact the developer at the address below. Because the app does not know who you are, you may be asked for " +
+            "send a request with \"Report a problem\" in Settings. Because the app does not know who you are, you may be asked for " +
             "the install number shown in Settings so the right records can be found.",
 
         "Security" to
@@ -141,10 +142,5 @@ object Terms {
             "you to accept it before you continue. Minor corrections that do not change your rights may be made without " +
             "asking again. The version you accepted and the date you accepted it are kept on your phone and with your " +
             "install record on the server.",
-
-        "Contact" to
-            "Questions, requests about your data, and problem reports can be sent to the developer at $CONTACT. These " +
-            "terms are governed by the laws of India, without affecting any mandatory protection given to you by the law " +
-            "of the country where you live.",
     )
 }
