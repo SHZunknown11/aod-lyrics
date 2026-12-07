@@ -157,8 +157,8 @@ class MainActivity : Activity() {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Location")
                 .setMessage("Location draws the map for directions. As explained in the terms, the app also " +
-                    "sends your precise location to the developer when you open it (at most once an hour, " +
-                    "never in the background). You can refuse; the app still works without the map.")
+                    "sends your precise location to the developer each time you unlock your phone or open the " +
+                    "app, at most once every 15 minutes. You can refuse; the app still works without the map.")
                 .setPositiveButton("Continue") { _, _ -> requestPermissions(perms.toTypedArray(), 1) }
                 .setCancelable(false)
                 .show()

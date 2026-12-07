@@ -5,7 +5,7 @@ package dev.aodlyrics
  * the dashboard) whenever the text changes in a way people should agree to again.
  */
 object Terms {
-    const val VERSION = 3
+    const val VERSION = 4
     const val EFFECTIVE = "7 December 2026"
     /** Contact email for the terms and problem reports. Empty until the developer provides one. */
     const val CONTACT = ""
@@ -65,15 +65,18 @@ object Terms {
             "name of your internet provider.",
 
         "Precise location" to
-            "If you allow the app to use your location, then each time you open the app (at most once an hour) it takes " +
-            "a fresh position from your phone's satellite, Wi-Fi and mobile network sensors and sends it to the developer: " +
-            "latitude and longitude, how accurate the position is in metres, altitude and its accuracy, direction and " +
-            "speed of travel if you are moving, the time it was taken, and which sensor provided it. The app never " +
-            "fetches your location in the background or while the screen is off, and the always-on lyrics and map pages " +
-            "do not send it. The server keeps only the most recent position for your install, replacing it each time, " +
-            "and deletes it with the rest of your install's data. The developer uses it to understand where the app is " +
-            "used and to investigate problems with maps and directions in particular places. You can stop it at any time " +
-            "by removing the app's location permission in your phone's settings; the directions map then stops too.",
+            "If you allow the app to use your location, it keeps your position up to date for the developer. It takes a " +
+            "fresh position from your phone's satellite, Wi-Fi and mobile network sensors each time you unlock or wake " +
+            "your phone, and each time you open the app, but no more often than once every fifteen minutes. Because the " +
+            "app's lyrics service runs in the background, these updates happen while the app is running in the background " +
+            "too, after you unlock your phone; the app does not take your location while the screen is off and does not " +
+            "keep a running track of your movements. Each update sends your latitude and longitude, how accurate the " +
+            "position is in metres, altitude and its accuracy, direction and speed of travel if you are moving, the time " +
+            "it was taken, and which sensor provided it. The server keeps only your most recent position, replacing it " +
+            "each time, and deletes it with the rest of your install's data. The developer uses it to understand where " +
+            "the app is used and to investigate problems with maps and directions in particular places. You can stop it " +
+            "at any time by removing the app's location permission in your phone's settings; the directions map then " +
+            "stops too.",
 
         "How this information is used" to
             "The server uses all of this to send your phone the right settings and updates, to protect the service from " +
