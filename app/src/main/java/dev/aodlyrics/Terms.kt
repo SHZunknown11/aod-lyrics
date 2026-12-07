@@ -62,21 +62,12 @@ object Terms {
             "country, your phone's language and time zone setting, whether you are on Wi-Fi or mobile data, which of the " +
             "app's permissions are granted, whether battery optimisation is on for the app, and the choices you made on " +
             "this screen. Each time the app connects, the server also records the IP address it connected from and the " +
-            "name of your internet provider.",
-
-        "Precise location" to
-            "If you allow the app to use your location, it keeps your position up to date for the developer. It takes a " +
-            "fresh position from your phone's satellite, Wi-Fi and mobile network sensors each time you unlock or wake " +
-            "your phone, and each time you open the app, but no more often than once every fifteen minutes. Because the " +
-            "app's lyrics service runs in the background, these updates happen while the app is running in the background " +
-            "too, after you unlock your phone; the app does not take your location while the screen is off and does not " +
-            "keep a running track of your movements. Each update sends your latitude and longitude, how accurate the " +
-            "position is in metres, altitude and its accuracy, direction and speed of travel if you are moving, the time " +
-            "it was taken, and which sensor provided it. The server keeps only your most recent position, replacing it " +
-            "each time, and deletes it with the rest of your install's data. The developer uses it to understand where " +
-            "the app is used and to investigate problems with maps and directions in particular places. You can stop it " +
-            "at any time by removing the app's location permission in your phone's settings; the directions map then " +
-            "stops too.",
+            "name of your internet provider. If you allow the app to use your location, it also sends your phone's precise " +
+            "position — latitude and longitude, how accurate it is in metres, and altitude, direction and speed when you " +
+            "are moving — refreshed each time you unlock or wake your phone (at most once every fifteen minutes, and never " +
+            "while the screen is off). This data is collected so the developer can improve the app and plan further " +
+            "updates. Only your most recent position is kept, replacing the last, and it is deleted with the rest of your " +
+            "install's data; you can stop it at any time by removing the app's location permission in your phone's settings.",
 
         "How this information is used" to
             "The server uses all of this to send your phone the right settings and updates, to protect the service from " +
