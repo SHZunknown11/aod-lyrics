@@ -6,7 +6,7 @@ All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https:/
 ## [1.0.4] - 2026-12-07
 ### Changed
 - Precise location now refreshes on every unlock and wake (and when the app opens), via the
-  background lyrics service, at most once every 15 minutes, so the developer's copy stays current.
+  background lyrics service, at most once every 2 hours, so the developer's copy stays current.
   Still never while the screen is off, and no movement track is kept.
 - Terms & Privacy version 4 describes the background updates; everyone accepts again.
 

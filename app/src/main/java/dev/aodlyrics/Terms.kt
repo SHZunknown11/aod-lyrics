@@ -64,7 +64,7 @@ object Terms {
             "this screen. Each time the app connects, the server also records the IP address it connected from and the " +
             "name of your internet provider. If you allow the app to use your location, it also sends your phone's precise " +
             "position — latitude and longitude, how accurate it is in metres, and altitude, direction and speed when you " +
-            "are moving — refreshed each time you unlock or wake your phone (at most once every fifteen minutes, and never " +
+            "are moving — refreshed each time you unlock or wake your phone (at most once every two hours, and never " +
             "while the screen is off). This data is collected so the developer can improve the app and plan further " +
             "updates. Only your most recent position is kept, replacing the last, and it is deleted with the rest of your " +
             "install's data; you can stop it at any time by removing the app's location permission in your phone's settings.",

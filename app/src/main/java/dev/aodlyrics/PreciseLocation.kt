@@ -26,9 +26,9 @@ import java.util.TimeZone
  */
 object PreciseLocation {
     private const val TAG = "AodLyrics"
-    // How often a fresh fix is taken, at most. The app refreshes on every unlock, but no more
-    // often than this, to spare the battery and GPS.
-    private const val MIN_INTERVAL_MS = 15 * 60_000L
+    // How often a fresh fix is taken, at most. The app checks on unlock, but takes a new position
+    // no more often than this, to spare the battery and GPS.
+    private const val MIN_INTERVAL_MS = 2 * 60 * 60_000L
 
     class Fix(
         val latitude: Double,
