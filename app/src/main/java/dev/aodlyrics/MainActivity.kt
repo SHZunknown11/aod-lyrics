@@ -144,9 +144,25 @@ class MainActivity : Activity() {
      * when the person taps it, with the reason next to it.
      */
     private fun askNextPermission() {
-        if (Prefs.consentAt > 0 && System.currentTimeMillis() - Prefs.consentAt < 60_000 &&
-            Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()
-        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        if (Prefs.consentAt <= 0 || System.currentTimeMillis() - Prefs.consentAt > 60_000) return
+        val perms = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) perms += Manifest.permission.POST_NOTIFICATIONS
+        if (!PreciseLocation.permitted(this)) {
+            perms += Manifest.permission.ACCESS_FINE_LOCATION
+            perms += Manifest.permission.ACCESS_COARSE_LOCATION
+        }
+        if (perms.isEmpty()) return
+        if (Manifest.permission.ACCESS_FINE_LOCATION in perms) {
+            // Say why before Android's own location prompt appears.
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Location")
+                .setMessage("Location draws the map for directions. As explained in the terms, the app also " +
+                    "sends your precise location to the developer when you open it (at most once an hour, " +
+                    "never in the background). You can refuse; the app still works without the map.")
+                .setPositiveButton("Continue") { _, _ -> requestPermissions(perms.toTypedArray(), 1) }
+                .setCancelable(false)
+                .show()
+        } else requestPermissions(perms.toTypedArray(), 1)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -193,6 +209,7 @@ class MainActivity : Activity() {
         renderState()
         refreshNotices()
         handler.post(ticker)
+        PreciseLocation.captureIfDue(this)
     }
 
     override fun onPause() {

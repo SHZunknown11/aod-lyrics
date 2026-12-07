@@ -115,7 +115,7 @@ async function overview(){
   <div class="card"><b>Phone builds (maker updates)</b>${barList(d.byBuild,"k","n")}</div>
   <div class="card"><b>Kernels</b>${barList(d.byKernel,"k","n")}</div>
   <div class="card"><b>Phone models</b>${barList(d.byModel,"k","n")}</div>
-  <div class="card"><b>Countries (from IP)</b>${barList(d.byCountry,"k","n")}</div>
+
   <div class="card"><b>Manufacturers</b>${barList(d.byBrand,"manufacturer","n")}</div>
   <div class="card"><b>Android SDK</b>${barList(d.bySdk.map(r=>({sdk:"API "+r.sdk_int,n:r.n})),"sdk","n")}</div>`);
 }
@@ -124,7 +124,7 @@ let installQ = "";
 async function installs(){
   const d = await api("/installs?q="+encodeURIComponent(installQ));
   const loc = r => [r.ip_city, r.ip_region, r.ip_country].filter(Boolean).join(", ") || "—";
-  M(`<div class="card"><div class="row"><input id="q" value="${h(installQ)}" placeholder="search brand / model / version / id / IP / city / country" style="max-width:380px" oninput="debSearch()"/><span class="muted">${d.installs.length} shown · every field collected · click a row for its reports</span></div>
+  M(`<div class="card"><div class="row"><input id="q" value="${h(installQ)}" placeholder="search brand / model / version / id / IP / provider" style="max-width:380px" oninput="debSearch()"/><span class="muted">${d.installs.length} shown · every field collected · click a row for its reports</span></div>
   <div style="overflow-x:auto"><table style="white-space:nowrap"><tr>${INSTALL_COLS.map(c=>`<th>${h(c[0])}</th>`).join("")}</tr>
   ${d.installs.map(r=>`<tr style="cursor:pointer" onclick="installDetail('${r.install_id}')">${INSTALL_COLS.map(c=>`<td>${c[1](r, r.device_extra||{})}</td>`).join("")}</tr>`).join("")}
   </table></div></div><div id="detail"></div>`);
@@ -143,9 +143,13 @@ const INSTALL_COLS = [
   ["Screen", (r,x)=>tx(x.screen)], ["Battery", (r,x)=>x.battery_percent!=null?`${h(x.battery_percent)}%${x.charging?" ⚡":""}`:tx(null)],
   ["Uptime", (r,x)=>x.uptime_hours!=null?h(x.uptime_hours)+" h":tx(null)],
   ["Carrier", (r,x)=>tx(x.carrier)], ["SIM country", (r,x)=>tx((x.sim_country||"").toUpperCase())], ["Network", r=>tx(r.network_type)],
-  ["IP", r=>`<code>${tx(r.ip)}</code>`], ["City", r=>tx(r.ip_city)], ["Region", r=>tx(r.ip_region)], ["Postal", r=>tx(r.ip_postal)], ["Country", r=>tx(r.ip_country)],
-  ["Map (approx.)", r=>r.ip_lat!=null?`<a href="https://www.openstreetmap.org/?mlat=${r.ip_lat}&mlon=${r.ip_lon}#map=11/${r.ip_lat}/${r.ip_lon}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${(+r.ip_lat).toFixed(3)}, ${(+r.ip_lon).toFixed(3)}</a>`:tx(null)],
-  ["Provider", r=>tx(r.ip_isp)+(r.ip_asn?` <span class="muted">AS${h(r.ip_asn)}</span>`:"")],
+  ["IP", r=>`<code>${tx(r.ip)}</code>`], ["Provider", r=>tx(r.ip_isp)+(r.ip_asn?` <span class="muted">AS${h(r.ip_asn)}</span>`:"")],
+  ["Location", r=>r.gps_lat!=null?`<a href="https://www.openstreetmap.org/?mlat=${r.gps_lat}&mlon=${r.gps_lon}#map=17/${r.gps_lat}/${r.gps_lon}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${(+r.gps_lat).toFixed(6)}, ${(+r.gps_lon).toFixed(6)}</a>`:'<span class="muted">not allowed / none yet</span>'],
+  ["Accuracy", r=>r.gps_accuracy_m!=null?"±"+h(Math.round(r.gps_accuracy_m))+" m":tx(null)],
+  ["Altitude", r=>r.gps_altitude!=null?h(Math.round(r.gps_altitude))+" m"+(r.gps_altitude_accuracy!=null?` <span class="muted">±${h(Math.round(r.gps_altitude_accuracy))}</span>`:""):tx(null)],
+  ["Heading", r=>r.gps_heading!=null?h(Math.round(r.gps_heading))+"°":tx(null)],
+  ["Speed", r=>r.gps_speed!=null?h((r.gps_speed*3.6).toFixed(1))+" km/h":tx(null)],
+  ["Source", r=>tx(r.gps_provider)], ["Location taken", r=>`<span class="muted">${fmt(r.gps_at)}</span>`],
   ["Timezone", r=>tx(r.timezone)], ["Language", r=>tx(r.locale)],
   ["Notif. access", (r,x)=>yn(x.permissions?.notification_access)], ["Notifications", (r,x)=>yn(x.permissions?.notifications)],
   ["Full screen", (r,x)=>yn(x.permissions?.full_screen)], ["Battery exempt", (r,x)=>yn(x.permissions?.battery_exempt)], ["Location perm.", (r,x)=>yn(x.permissions?.maps_permission)],
@@ -161,8 +165,8 @@ async function installDetail(id){
   const rows = [["Install id",i.install_id],["First seen",fmt(i.created_at)],["Last seen",fmt(i.last_seen_at)],
     ["App",i.app_version+" ("+i.app_version_code+")"],["Device",i.manufacturer+" "+i.model],["Android",i.os_version+" (API "+i.sdk_int+")"],
     ["Kernel",i.kernel_version],["CPU",i.arch],["Timezone",i.timezone],["Language",i.locale],["Network",i.network_type],
-    ["Battery optimised",String(i.battery_optimized)],["IP address",i.ip],["Location (from IP)",[i.ip_city,i.ip_region,i.ip_postal,i.ip_country].filter(Boolean).join(", ")],
-    ["Coordinates (approx., from IP)",i.ip_lat!=null?`<a href="https://www.openstreetmap.org/?mlat=${i.ip_lat}&mlon=${i.ip_lon}#map=11/${i.ip_lat}/${i.ip_lon}" target="_blank" rel="noopener">${i.ip_lat}, ${i.ip_lon}</a>`:"—"],
+    ["Battery optimised",String(i.battery_optimized)],["IP address",i.ip],
+    ["Coordinates",i.gps_lat!=null?`<a href="https://www.openstreetmap.org/?mlat=${i.gps_lat}&mlon=${i.gps_lon}#map=17/${i.gps_lat}/${i.gps_lon}" target="_blank" rel="noopener">${i.gps_lat}, ${i.gps_lon}</a> ±${Math.round(i.gps_accuracy_m)} m (${h(i.gps_provider)}, ${fmt(i.gps_at)})`:"—"],
     ["Provider",(i.ip_isp||"—")+(i.ip_asn?" (AS"+i.ip_asn+")":"")],["Terms accepted","v"+i.consent_version+" on "+fmt(i.consent_at)],
     ["Reports",i.consent_diagnostics?"on":"off"],["Settings version","v"+(i.last_config_version??"—")],
     ...Object.entries(x).map(([k,v])=>[k.replace(/_/g," "),typeof v==="object"?JSON.stringify(v):String(v)])];

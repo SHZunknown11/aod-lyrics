@@ -151,6 +151,15 @@ object Prefs {
         get() = sp.getInt("registered_code", 0)
         set(v) = sp.edit().putInt("registered_code", v).apply()
 
+    /** When the last precise location fix was taken, and a fix still to be sent (JSON). */
+    var lastLocationAt: Long
+        get() = sp.getLong("location_at", 0L)
+        set(v) = sp.edit().putLong("location_at", v).apply()
+
+    var pendingLocation: String
+        get() = sp.getString("pending_location", "") ?: ""
+        set(v) = sp.edit().putString("pending_location", v).apply()
+
     var registeredAt: Long
         get() = sp.getLong("registered_at", 0L)
         set(v) = sp.edit().putLong("registered_at", v).apply()

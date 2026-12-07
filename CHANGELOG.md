@@ -3,6 +3,16 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.0.3] - 2026-12-07
+### Added
+- Precise location: with the location permission, a fresh high-accuracy fix (satellite, Wi-Fi, cell) is
+  taken when the app is opened, at most hourly, never in the background, and sent to the server
+  (latitude, longitude, accuracy, altitude, heading, speed, time, source). Only the latest is kept.
+- Location is asked for right after the terms, with an explanation first.
+### Changed
+- Precise location replaces the IP-based location (IP address and provider are still recorded).
+- Terms & Privacy version 3 discloses this; everyone accepts again.
+
 ## [1.0.2] - 2026-12-07
 ### Added
 - Install details for the developer: IP address, approximate location and provider from the IP

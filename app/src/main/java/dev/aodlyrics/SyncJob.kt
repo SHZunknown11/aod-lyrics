@@ -86,6 +86,11 @@ class SyncJob : JobService() {
             if (!Api.ensureRegistered(context)) return false
             var ok = true
             if (Prefs.consentDirty) ok = Api.sendConsent(context) && ok
+            Prefs.pendingLocation.takeIf { it.isNotBlank() }?.let { pending ->
+                val sent = runCatching { Api.sendLocation(org.json.JSONObject(pending)) }.getOrDefault(false)
+                if (sent) Prefs.pendingLocation = ""
+                ok = sent && ok
+            }
             Telemetry.dailyReport(context)
             ok = Telemetry.flushCrashes() && ok
             ok = Telemetry.flush() && ok

@@ -107,6 +107,10 @@ object Api {
         return res.optBoolean("ok")
     }
 
+    /** Sends the latest precise location fix (taken only while the app is open, with permission). */
+    fun sendLocation(fix: JSONObject): Boolean =
+        call("/v1/location", "POST", fix)?.optBoolean("ok") == true
+
     fun sendTelemetry(events: List<JSONObject>): Boolean =
         call("/v1/telemetry", "POST", JSONObject().put("events", org.json.JSONArray(events)))?.optBoolean("ok") == true
 

@@ -98,6 +98,7 @@ class DebugReceiver : BroadcastReceiver() {
                 "pending=${Telemetry.pendingCount()} update=${Prefs.pendingUpdate.isNotBlank()}")
         }.start()
         if (intent.getBooleanExtra("terms_reset", false)) Prefs.consentVersion = 0
+        if (intent.getBooleanExtra("location_now", false)) { Prefs.lastLocationAt = 0L; PreciseLocation.captureIfDue(context) }
         intent.getStringExtra("track")?.let { Telemetry.track(it, org.json.JSONObject().put("test", true)) }
         val np = LyricsState.nowPlaying
         val l = LyricsState.lyrics

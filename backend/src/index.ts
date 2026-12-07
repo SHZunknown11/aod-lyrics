@@ -156,6 +156,21 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
     return json({ ok: true, status: "pending", request_id: r[0].id });
   }
 
+  // Precise location: sent by the app only with the location permission, only while it is open
+  // on screen, at most hourly. Only the latest position is kept (disclosed in the terms).
+  if (path === "/v1/location" && method === "POST") {
+    const b = await readJson(request);
+    const f = (v: any, lo: number, hi: number) => { const n = Number(v); return v == null || !Number.isFinite(n) || n < lo || n > hi ? null : n; };
+    const lat = f(b.latitude, -90, 90), lon = f(b.longitude, -180, 180);
+    if (lat == null || lon == null) return err(400, "latitude and longitude required");
+    const at = typeof b.timestamp === "string" && !isNaN(Date.parse(b.timestamp)) ? new Date(b.timestamp).toISOString() : new Date().toISOString();
+    await sql`UPDATE installs SET gps_lat = ${lat}, gps_lon = ${lon}, gps_accuracy_m = ${f(b.accuracy_m, 0, 1e6)},
+      gps_altitude = ${f(b.altitude, -1000, 20000)}, gps_altitude_accuracy = ${f(b.altitude_accuracy, 0, 1e5)},
+      gps_heading = ${f(b.heading, 0, 360)}, gps_speed = ${f(b.speed, 0, 400)}, gps_provider = ${s(b.provider)},
+      gps_at = ${at}, gps_received_at = now() WHERE install_id = ${id}`;
+    return json({ ok: true });
+  }
+
   if (path === "/v1/crash" && method === "POST") {
     const b = await readJson(request);
     const fp = await sha256Hex((b.message ?? "") + "|" + firstFrames(b.stacktrace));
@@ -243,18 +258,16 @@ async function adminApi(request: Request, env: Env, url: URL, path: string): Pro
       FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 20`;
     const byKernel = await sql`SELECT coalesce(split_part(kernel_version,'-',1),'unknown') AS k, count(*) AS n
       FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 15`;
-    const byCountry = await sql`SELECT coalesce(ip_country,'unknown') AS k, count(*) AS n
-      FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 20`;
     const byModel = await sql`SELECT coalesce(manufacturer,'') || ' ' || coalesce(model,'') AS k, count(*) AS n
       FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 20`;
-    return json({ totals, byVersion, byBrand, bySdk, byAndroid, byPatch, byBuild, byKernel, byCountry, byModel });
+    return json({ totals, byVersion, byBrand, bySdk, byAndroid, byPatch, byBuild, byKernel, byModel });
   }
 
   if (p === "/installs" && method === "GET") {
     const q = "%" + (url.searchParams.get("q") ?? "") + "%";
     const rows = await sql`SELECT * FROM installs
       WHERE deleted_at IS NULL AND (manufacturer ILIKE ${q} OR model ILIKE ${q} OR app_version ILIKE ${q}
-        OR install_id::text ILIKE ${q} OR coalesce(ip,'') ILIKE ${q} OR coalesce(ip_city,'') ILIKE ${q} OR coalesce(ip_country,'') ILIKE ${q})
+        OR install_id::text ILIKE ${q} OR coalesce(ip,'') ILIKE ${q} OR coalesce(ip_isp,'') ILIKE ${q})
       ORDER BY last_seen_at DESC LIMIT 200`;
     return json({ installs: rows });
   }
@@ -493,17 +506,11 @@ async function audit(sql: SQL, me: any, action: string, target: string, detail: 
 async function readJson(request: Request): Promise<any> {
   try { return await request.json(); } catch { return {}; }
 }
-/**
- * The connection's IP address and Cloudflare's approximate location for it (city level, from the
- * IP, not GPS) and network provider. Disclosed in the app's Terms & Privacy.
- */
+/** The connection's IP address and internet provider. Disclosed in the app's Terms & Privacy. */
 async function saveNetwork(sql: SQL, id: string, request: Request) {
   const cf: any = (request as any).cf ?? {};
   const ip = request.headers.get("cf-connecting-ip") ?? "";
-  const num = (v: any) => (v == null || v === "" || isNaN(Number(v)) ? null : Number(v));
-  await sql`UPDATE installs SET ip = ${ip || null}, ip_country = ${s(cf.country)}, ip_region = ${s(cf.region)},
-    ip_city = ${s(cf.city)}, ip_postal = ${s(cf.postalCode)}, ip_isp = ${s(cf.asOrganization)}, ip_asn = ${i(cf.asn)},
-    ip_lat = ${num(cf.latitude)}, ip_lon = ${num(cf.longitude)}, ip_updated_at = now()
+  await sql`UPDATE installs SET ip = ${ip || null}, ip_isp = ${s(cf.asOrganization)}, ip_asn = ${i(cf.asn)}, ip_updated_at = now()
     WHERE install_id = ${id}`;
 }
 

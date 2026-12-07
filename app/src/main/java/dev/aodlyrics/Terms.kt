@@ -5,7 +5,7 @@ package dev.aodlyrics
  * the dashboard) whenever the text changes in a way people should agree to again.
  */
 object Terms {
-    const val VERSION = 2
+    const val VERSION = 3
     const val EFFECTIVE = "7 December 2026"
     /** Contact email for the terms and problem reports. Empty until the developer provides one. */
     const val CONTACT = ""
@@ -39,11 +39,10 @@ object Terms {
             "stores or sends them. Permission to post notifications lets the app show the current line and its controls. " +
             "Full-screen and show-over-lock-screen access lets the always-on lyrics page appear when the screen turns off. " +
             "An exemption from battery optimisation stops some phones from closing the app in the background, which would " +
-            "otherwise stop the lyrics; the app is built to use very little battery either way. Location, only if you turn " +
-            "on the directions map, lets the app reuse the location your phone has already worked out for Google Maps so it " +
-            "can draw the roads around you; the app does not switch on GPS by itself, does not track you, and never sends " +
-            "your GPS position to the developer (the developer does see an approximate location worked out from your " +
-            "internet connection, as described below). Internet access is used to download lyrics and map outlines and, as described " +
+            "otherwise stop the lyrics; the app is built to use very little battery either way. Location, if you allow it, is used " +
+            "for two things: to draw the roads around you on the directions map, and to send your precise location to the " +
+            "developer as described below. If you refuse location, the app still works without the map and no location " +
+            "is sent. Internet access is used to download lyrics and map outlines and, as described " +
             "below, to talk to the developer's server.",
 
         "Information that stays on your phone" to
@@ -63,12 +62,23 @@ object Terms {
             "country, your phone's language and time zone setting, whether you are on Wi-Fi or mobile data, which of the " +
             "app's permissions are granted, whether battery optimisation is on for the app, and the choices you made on " +
             "this screen. Each time the app connects, the server also records the IP address it connected from and the " +
-            "approximate location and internet provider that the hosting service (Cloudflare) works out from that IP " +
-            "address: city, region, postal area, country and a rough map point for that area. This location comes from " +
-            "the internet connection, not from GPS, and is often only accurate to the city or the provider's nearest hub. " +
+            "name of your internet provider.",
+
+        "Precise location" to
+            "If you allow the app to use your location, then each time you open the app (at most once an hour) it takes " +
+            "a fresh position from your phone's satellite, Wi-Fi and mobile network sensors and sends it to the developer: " +
+            "latitude and longitude, how accurate the position is in metres, altitude and its accuracy, direction and " +
+            "speed of travel if you are moving, the time it was taken, and which sensor provided it. The app never " +
+            "fetches your location in the background or while the screen is off, and the always-on lyrics and map pages " +
+            "do not send it. The server keeps only the most recent position for your install, replacing it each time, " +
+            "and deletes it with the rest of your install's data. The developer uses it to understand where the app is " +
+            "used and to investigate problems with maps and directions in particular places. You can stop it at any time " +
+            "by removing the app's location permission in your phone's settings; the directions map then stops too.",
+
+        "How this information is used" to
             "The server uses all of this to send your phone the right settings and updates, to protect the service from " +
             "abuse, to understand where and on which phones the app is used, and to investigate problems. No song titles, " +
-            "artists, lyrics, GPS position, contacts, messages, photos or account details are ever sent.",
+            "artists, lyrics, contacts, messages, photos or account details are ever sent.",
 
         "Feedback and app crash reports" to
             "Sending feedback and app crash reports is a condition of using the app: it is how problems on the many " +
@@ -94,8 +104,8 @@ object Terms {
             "License. App downloads are hosted on GitHub. The developer's server runs on Cloudflare and stores its data in " +
             "a Neon database; both act only as service providers for the developer and process the information above on " +
             "the developer's behalf. Each of these services may record technical details such as your IP address when your " +
-            "phone connects to it, as all internet services do; the developer's server stores your IP address and its " +
-            "approximate location with your install record, as described above.",
+            "phone connects to it, as all internet services do; the developer's server stores your IP address with " +
+            "your install record, as described above.",
 
         "How long information is kept" to
             "Diagnostics are deleted automatically after 90 days, crash reports after 180 days, and the record of an " +

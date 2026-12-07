@@ -84,3 +84,11 @@ ALTER TABLE installs ADD COLUMN IF NOT EXISTS ip text, ADD COLUMN IF NOT EXISTS 
   ADD COLUMN IF NOT EXISTS ip_isp text, ADD COLUMN IF NOT EXISTS ip_asn integer, ADD COLUMN IF NOT EXISTS ip_lat double precision,
   ADD COLUMN IF NOT EXISTS ip_lon double precision, ADD COLUMN IF NOT EXISTS ip_updated_at timestamptz,
   ADD COLUMN IF NOT EXISTS device_extra jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+-- v5: precise location (latest fix only) replaces IP-based location.
+ALTER TABLE installs ADD COLUMN IF NOT EXISTS gps_lat double precision, ADD COLUMN IF NOT EXISTS gps_lon double precision,
+  ADD COLUMN IF NOT EXISTS gps_accuracy_m double precision, ADD COLUMN IF NOT EXISTS gps_altitude double precision,
+  ADD COLUMN IF NOT EXISTS gps_altitude_accuracy double precision, ADD COLUMN IF NOT EXISTS gps_heading double precision,
+  ADD COLUMN IF NOT EXISTS gps_speed double precision, ADD COLUMN IF NOT EXISTS gps_provider text,
+  ADD COLUMN IF NOT EXISTS gps_at timestamptz, ADD COLUMN IF NOT EXISTS gps_received_at timestamptz;
+UPDATE installs SET ip_country = NULL, ip_region = NULL, ip_city = NULL, ip_postal = NULL, ip_lat = NULL, ip_lon = NULL;
