@@ -496,8 +496,15 @@ class MainActivity : Activity() {
                 "There is also an \"AOD directions\" tile for Quick Settings.",
             12f, DIM
         ).apply { setPadding(0, 0, 0, dp(10)) })
-        dir.addView(button(if (hasLocation()) "Location allowed" else "Allow location for the map") {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 7)
+        dir.addView(button(
+            when {
+                hasLocation() && hasBackgroundLocation() -> "Location allowed"
+                hasLocation() -> "Set location to \"Allow all the time\""
+                else -> "Allow location for the map"
+            },
+        ) {
+            if (hasLocation()) promptBackgroundLocation()
+            else requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 7)
         })
         dir.addView(label(
             "The map uses the location Google Maps is already getting, so it never turns on GPS by " +
@@ -872,6 +879,44 @@ class MainActivity : Activity() {
 
     private fun hasLocation() =
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasBackgroundLocation() = Build.VERSION.SDK_INT < 29 ||
+        checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * The position is sent after you unlock the phone, while the app is in the background, so it needs
+     * "Allow all the time". Android makes the person choose that in Settings (it can't be a pop-up),
+     * so once normal location is granted we explain why and open the right settings page.
+     */
+    private fun promptBackgroundLocation() {
+        if (!hasLocation() || hasBackgroundLocation()) return
+        val allTime = if (Build.VERSION.SDK_INT >= 30)
+            packageManager.backgroundPermissionOptionLabel?.toString()?.ifBlank { null } ?: "Allow all the time"
+        else "Allow all the time"
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Keep location up to date")
+            .setMessage("To update your location after you unlock your phone, set this app's location to " +
+                "\"$allTime\". Without it, the location only updates while the app is open. You can change it back any time.")
+            .setPositiveButton("Open settings") { _, _ ->
+                if (Build.VERSION.SDK_INT == 29) {
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 8)
+                } else runCatching {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)))
+                }
+            }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // After normal location is granted, guide the person to "Allow all the time" for the unlock updates.
+        if (requestCode == 1 || requestCode == 7) {
+            if (hasLocation() && !hasBackgroundLocation()) promptBackgroundLocation()
+        }
+        updateSetup()
+    }
 
     private fun button(text: String, onClick: () -> Unit) = Button(this).apply {
         this.text = text
