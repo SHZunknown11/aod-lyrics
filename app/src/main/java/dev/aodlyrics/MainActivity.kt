@@ -547,16 +547,11 @@ class MainActivity : Activity() {
 
         col.addView(section("Diagnostics"))
         val diag = card()
-        diag.addView(switch("Send anonymous diagnostics", Prefs.diagnosticsOptIn) {
-            Prefs.diagnosticsOptIn = it; Prefs.diagnosticsAsked = true
-            Prefs.consentDirty = true
-            if (!it) Telemetry.clear()   // unsent reports are deleted straight away
-            SyncJob.soon(this)
-        })
+        diag.addView(label("Feedback and app crash reports: on", 15f, TEXT))
         diag.addView(label(
-            "Crash reports and which features are on, so problems get fixed. Never lyrics, song names, " +
-                "location or anything that identifies you. Off = nothing more is sent.", 12f, DIM
-        ).apply { setPadding(0, 0, 0, dp(10)) })
+            "Required to use the app (see the terms). Crash reports and which features are on, so problems " +
+                "get fixed. Never lyrics, song names, location or anything that identifies you.", 12f, DIM
+        ).apply { setPadding(0, dp(2), 0, dp(10)) })
         diag.addView(button("Report a problem now") { reportProblem() })
         col.addView(diag)
 
@@ -803,11 +798,10 @@ class MainActivity : Activity() {
     private fun forgetMe() {
         android.app.AlertDialog.Builder(this)
             .setTitle("Delete your data from the server?")
-            .setMessage("Everything the developer's server holds about this install (registration, " +
-                "diagnostics and crash reports) is deleted, and diagnostics are switched off. Lyrics and " +
-                "settings on this phone are kept.")
+            .setMessage("Everything the developer's server holds about this install so far (registration, " +
+                "feedback and crash reports) is deleted. Lyrics and settings on this phone are kept. New " +
+                "reports are still sent while you use the app.")
             .setPositiveButton("Delete") { _, _ ->
-                Prefs.diagnosticsOptIn = false
                 Telemetry.clear()
                 Thread {
                     val ok = !Api.enabled || Api.forgetMe()

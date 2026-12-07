@@ -12,7 +12,7 @@ import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
+import android.widget.CheckBox
 import android.widget.TextView
 
 /**
@@ -32,7 +32,7 @@ class TermsActivity : Activity() {
         private val DIM = Color.parseColor("#8A8A99")
 
         /** True when the person still has to accept the current terms. */
-        fun needed(): Boolean = Prefs.consentVersion < RemoteConfig.termsVersion
+        fun needed(): Boolean = Prefs.consentVersion < RemoteConfig.termsVersion || !Prefs.diagnosticsOptIn
     }
 
     private val accent get() = RemoteConfig.accent ?: Color.parseColor("#8AB4FF")
@@ -69,7 +69,7 @@ class TermsActivity : Activity() {
         })
         root.addView(TextView(this).apply {
             text = if (readOnly) "Version ${Terms.VERSION}, effective ${Terms.EFFECTIVE}."
-            else "Please read the Terms of Use and Privacy Policy. Scroll to the end to continue."
+            else "Please read the Terms of Use and Privacy Policy to the end, then tick the box to continue."
             textSize = 14f
             setTextColor(DIM)
             setPadding(dp(22), 0, dp(22), dp(12))
@@ -124,14 +124,22 @@ class TermsActivity : Activity() {
         if (readOnly) {
             footer.addView(pill("Close", true).apply { setOnClickListener { finish() } }, LinearLayout.LayoutParams(-1, -2))
         } else {
-            val diag = Switch(this).apply {
-                text = "Send anonymous diagnostics (crash reports and feature use, never lyrics or location). Optional."
-                textSize = 13f
+            // Required: the app can't be used without agreeing to feedback and crash reports.
+            val diag = CheckBox(this).apply {
+                text = "Send feedback and app crash reports (required)"
+                textSize = 14f
                 setTextColor(TEXT)
-                isChecked = Prefs.diagnosticsOptIn || RemoteConfig.flag("diagnostics_default", false)
-                setPadding(0, 0, 0, dp(10))
+                buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+                isChecked = false
+                setPadding(dp(4), dp(2), 0, dp(2))
             }
             footer.addView(diag)
+            footer.addView(TextView(this).apply {
+                text = "Never includes lyrics, song names, location or anything that identifies you."
+                textSize = 12f
+                setTextColor(DIM)
+                setPadding(0, 0, 0, dp(10))
+            })
 
             val agree = pill("Agree and continue", true).apply { isEnabled = false; alpha = 0.4f }
             val decline = pill("Decline", false)
@@ -140,20 +148,23 @@ class TermsActivity : Activity() {
             row.addView(agree, LinearLayout.LayoutParams(0, -2, 1.6f))
             footer.addView(row)
 
-            // Unlock "Agree" at the end of the text (or straight away if it all fits on screen).
-            fun checkEnd() {
-                val atEnd = !scroll.canScrollVertically(1)
-                if (atEnd && !agree.isEnabled) { agree.isEnabled = true; agree.alpha = 1f }
+            // "Agree" works once the text has been read to the end AND the required box is ticked.
+            var readToEnd = false
+            fun refresh() {
+                if (!scroll.canScrollVertically(1)) readToEnd = true
+                val ok = readToEnd && diag.isChecked
+                agree.isEnabled = ok
+                agree.alpha = if (ok) 1f else 0.4f
             }
-            scroll.viewTreeObserver.addOnScrollChangedListener { checkEnd() }
-            scroll.post { checkEnd() }
+            scroll.viewTreeObserver.addOnScrollChangedListener { refresh() }
+            scroll.post { refresh() }
+            diag.setOnCheckedChangeListener { _, _ -> refresh() }
 
             agree.setOnClickListener {
-                Prefs.diagnosticsOptIn = diag.isChecked
+                Prefs.diagnosticsOptIn = true
                 Prefs.diagnosticsAsked = true
                 Prefs.consentVersion = RemoteConfig.termsVersion
                 Prefs.consentDirty = true
-                if (!diag.isChecked) Telemetry.clear()
                 SyncJob.schedule(this)
                 SyncJob.soon(this)
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
@@ -162,7 +173,8 @@ class TermsActivity : Activity() {
             decline.setOnClickListener {
                 android.app.AlertDialog.Builder(this)
                     .setTitle("Can't continue without agreeing")
-                    .setMessage("AOD Lyrics can only be used after accepting the Terms and Privacy Policy. " +
+                    .setMessage("AOD Lyrics can only be used after accepting the Terms and Privacy Policy, " +
+                        "including sending feedback and app crash reports. " +
                         "Nothing has been collected or sent. You can come back and read them again any time.")
                     .setPositiveButton("Read again", null)
                     .setNegativeButton("Close the app") { _, _ -> finishAffinity() }

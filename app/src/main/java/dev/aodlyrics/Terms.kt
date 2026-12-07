@@ -62,16 +62,18 @@ object Terms {
             "to protect the service from abuse, and to understand which phones and Android versions the app must support. " +
             "No song titles, artists, lyrics, location, contacts, messages, photos or account details are ever sent.",
 
-        "Optional diagnostics" to
-            "If, and only if, you switch on \"Send anonymous diagnostics\" below or later in Settings, the app also sends " +
-            "crash reports and occasional diagnostics. A crash report contains the error message and the list of the app's " +
+        "Feedback and app crash reports" to
+            "Sending feedback and app crash reports is a condition of using the app: it is how problems on the many " +
+            "different phones the app runs on are found and fixed. You agree to it by ticking \"Send feedback and app " +
+            "crash reports\" below, and the app cannot be used without it. The app then sends crash reports and " +
+            "occasional diagnostics. A crash report contains the error message and the list of the app's " +
             "own program steps that led to it, plus the phone details listed above. Diagnostics say which of the app's " +
             "features are switched on, which permissions are granted (only yes or no), how many times things like lyrics " +
             "or map downloads failed, and which settings version the app is using. Before anything is saved for sending, the app removes " +
             "anything that looks like an email address, phone number, long number, file location or map position, and it " +
             "never includes song names, lyrics or location. Reports are kept on your phone until there is a network and " +
-            "are then sent in small batches. You can switch diagnostics off at any time; the app then deletes any reports " +
-            "that have not been sent yet and stops sending. If you use \"Report a problem\", the report you send by hand " +
+            "are then sent in small batches. If you no longer want to send them, uninstall the app; you can also " +
+            "delete what has already been sent with \"Delete my data from the server\" in Settings. If you use \"Report a problem\", the report you send by hand " +
             "includes the app's recent log so the developer can see what went wrong.",
 
         "Outside services the app uses" to
@@ -94,7 +96,7 @@ object Terms {
             "away with \"Delete my data from the server\" in Settings.",
 
         "Your choices and rights" to
-            "You can read these terms again at any time from Settings. You can switch diagnostics on or off, refuse or " +
+            "You can read these terms again at any time from Settings. You can refuse or " +
             "withdraw any permission, delete the information held on the server about your install, export your settings " +
             "and lyrics with a backup, and stop using the app by uninstalling it. Depending on where you live, data " +
             "protection laws such as India's Digital Personal Data Protection Act or the European GDPR may give you further " +
