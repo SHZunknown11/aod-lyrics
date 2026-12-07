@@ -16,7 +16,7 @@ All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https:/
   older version than it has.
 - Background sync on Android's job scheduler: waits for a network, retries with back-off, survives
   restarts. Diagnostics are cleaned of anything personal and buffered offline.
-- Settings → Privacy: read the terms, "Delete my data from the server", install number.
+- Settings → Privacy: read the terms, "Request deletion of my data" (reviewed and carried out by the developer), install number.
 - Server addresses for lyrics and maps can be changed from the dashboard (https only).
 ### Changed
 - Updates are offered per phone by the server (staged rollouts, required updates).

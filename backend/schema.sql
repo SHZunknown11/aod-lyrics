@@ -65,3 +65,15 @@ CREATE TABLE audit_logs (id bigserial PRIMARY KEY, admin_id bigint REFERENCES ad
 CREATE INDEX audit_created_idx ON audit_logs(created_at DESC);
 
 CREATE TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+
+-- v3: data deletion requests. The app files them; only an owner can approve (delete) or reject.
+CREATE TABLE IF NOT EXISTS deletion_requests (
+  id bigserial PRIMARY KEY,
+  install_id uuid NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','deleted','rejected')),
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  handled_at timestamptz,
+  handled_by_email text,
+  note text
+);
+CREATE INDEX IF NOT EXISTS deletion_requests_pending ON deletion_requests(status, requested_at);

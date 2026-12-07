@@ -560,7 +560,7 @@ class MainActivity : Activity() {
         privacy.addView(button("Read the terms and privacy policy") {
             startActivity(Intent(this, TermsActivity::class.java).putExtra(TermsActivity.EXTRA_READ_ONLY, true))
         })
-        privacy.addView(button("Delete my data from the server") { forgetMe() })
+        privacy.addView(button("Request deletion of my data") { requestDeletion() })
         privacy.addView(label(
             "Accepted version ${Prefs.consentVersion} on " +
                 java.text.DateFormat.getDateInstance().format(java.util.Date(Prefs.consentAt)) +
@@ -795,20 +795,17 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun forgetMe() {
+    private fun requestDeletion() {
         android.app.AlertDialog.Builder(this)
-            .setTitle("Delete your data from the server?")
-            .setMessage("Everything the developer's server holds about this install so far (registration, " +
-                "feedback and crash reports) is deleted. Lyrics and settings on this phone are kept. New " +
-                "reports are still sent while you use the app.")
-            .setPositiveButton("Delete") { _, _ ->
-                Telemetry.clear()
+            .setTitle("Request deletion of your data?")
+            .setMessage("A request goes to the developer to delete what the server holds about this install " +
+                "(registration, feedback and crash reports). The developer reviews it and deletes the data. " +
+                "Lyrics and settings on this phone are kept, and new reports are still sent while you use the app.")
+            .setPositiveButton("Send request") { _, _ ->
                 Thread {
-                    val ok = !Api.enabled || Api.forgetMe()
-                    if (ok) { Prefs.deviceToken = ""; Prefs.registeredCode = 0 }
+                    val ok = Api.enabled && Api.ensureRegistered(this) && Api.requestDeletion()
                     runOnUiThread {
-                        toast(if (ok) "Deleted from the server" else "Couldn't reach the server — try again when online")
-                        recreate()
+                        toast(if (ok) "Request sent to the developer" else "Couldn't reach the server — try again when online")
                     }
                 }.start()
             }

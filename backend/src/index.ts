@@ -142,12 +142,14 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
     return json({ ok: true, stored });
   }
 
-  // The person asked to delete everything the server holds about this install.
+  // The person asks for their data to be deleted. The app can only FILE a request: nothing is
+  // deleted here. An owner reviews it in the dashboard and approves (deletes) or rejects it.
+  // One open request per install, so repeated taps can't flood the queue.
   if (path === "/v1/forget" && method === "POST") {
-    await sql`DELETE FROM telemetry_events WHERE install_id = ${id}`;
-    await sql`DELETE FROM crash_reports WHERE install_id = ${id}`;
-    await sql`DELETE FROM installs WHERE install_id = ${id}`;
-    return json({ ok: true });
+    const open = await sql`SELECT id FROM deletion_requests WHERE install_id = ${id} AND status = 'pending' LIMIT 1`;
+    if (open.length) return json({ ok: true, status: "pending", request_id: open[0].id });
+    const r = await sql`INSERT INTO deletion_requests(install_id) VALUES (${id}) RETURNING id`;
+    return json({ ok: true, status: "pending", request_id: r[0].id });
   }
 
   if (path === "/v1/crash" && method === "POST") {
@@ -355,6 +357,34 @@ async function adminApi(request: Request, env: Env, url: URL, path: string): Pro
       ON CONFLICT (email) DO UPDATE SET role = EXCLUDED.role, active = true`;
     await audit(sql, me, "user.add", b.email, { role: b.role }, request);
     return json({ ok: true });
+  }
+
+  // ---- Data deletion requests (filed by the app, carried out only by an owner) ----
+  if (p === "/deletion-requests" && method === "GET") {
+    return json({ requests: await sql`SELECT d.id, d.install_id, d.status, d.requested_at, d.handled_at, d.handled_by_email, d.note,
+        i.app_version, i.manufacturer, i.model, i.last_seen_at
+      FROM deletion_requests d LEFT JOIN installs i ON i.install_id = d.install_id
+      ORDER BY (d.status = 'pending') DESC, d.requested_at DESC LIMIT 300` });
+  }
+  const dm = p.match(/^\/deletion-requests\/(\d+)\/(approve|reject)$/);
+  if (dm && method === "POST") {
+    if (me.role !== "owner") return err(403, "owner role required");
+    const rid = Number(dm[1]), action = dm[2];
+    const b = await readJson(request).catch(() => ({}));
+    const rows = await sql`SELECT install_id, status FROM deletion_requests WHERE id = ${rid}`;
+    if (!rows.length) return err(404, "no such request");
+    if (rows[0].status !== "pending") return err(409, "already " + rows[0].status);
+    const inst = rows[0].install_id;
+    if (action === "approve") {
+      await sql`DELETE FROM telemetry_events WHERE install_id = ${inst}`;
+      await sql`DELETE FROM crash_reports WHERE install_id = ${inst}`;
+      await sql`DELETE FROM installs WHERE install_id = ${inst}`;
+    }
+    const status = action === "approve" ? "deleted" : "rejected";
+    await sql`UPDATE deletion_requests SET status = ${status}, handled_at = now(), handled_by_email = ${me.email},
+      note = ${String(b?.note ?? "").slice(0, 500)} WHERE id = ${rid}`;
+    await audit(sql, me, "deletion." + status, String(inst), { request_id: rid }, request);
+    return json({ ok: true, status });
   }
 
   if (p === "/retention/run" && method === "POST") {

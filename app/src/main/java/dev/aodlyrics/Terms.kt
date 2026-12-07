@@ -73,7 +73,7 @@ object Terms {
             "anything that looks like an email address, phone number, long number, file location or map position, and it " +
             "never includes song names, lyrics or location. Reports are kept on your phone until there is a network and " +
             "are then sent in small batches. If you no longer want to send them, uninstall the app; you can also " +
-            "delete what has already been sent with \"Delete my data from the server\" in Settings. If you use \"Report a problem\", the report you send by hand " +
+            "ask for what has already been sent to be deleted with \"Request deletion of my data\" in Settings. If you use \"Report a problem\", the report you send by hand " +
             "includes the app's recent log so the developer can see what went wrong.",
 
         "Outside services the app uses" to
@@ -92,12 +92,13 @@ object Terms {
         "How long information is kept" to
             "Diagnostics are deleted automatically after 90 days, crash reports after 180 days, and the record of an " +
             "install that has not checked in for 365 days is deleted with everything linked to it. The developer may " +
-            "shorten these periods at any time. You can ask for everything linked to your install to be deleted straight " +
-            "away with \"Delete my data from the server\" in Settings.",
+            "shorten these periods at any time. You can ask for everything linked to your install to be deleted with " +
+            "\"Request deletion of my data\" in Settings. The request goes to the developer, who reviews it and " +
+            "carries it out; the app itself cannot delete anything on the server.",
 
         "Your choices and rights" to
             "You can read these terms again at any time from Settings. You can refuse or " +
-            "withdraw any permission, delete the information held on the server about your install, export your settings " +
+            "withdraw any permission, request deletion of the information held on the server about your install, export your settings " +
             "and lyrics with a backup, and stop using the app by uninstalling it. Depending on where you live, data " +
             "protection laws such as India's Digital Personal Data Protection Act or the European GDPR may give you further " +
             "rights, for example to access, correct or erase information or to complain to a regulator; to use them, " +

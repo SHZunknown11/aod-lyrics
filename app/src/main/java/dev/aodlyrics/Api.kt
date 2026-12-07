@@ -106,8 +106,11 @@ object Api {
     fun sendCrash(report: JSONObject): Boolean =
         call("/v1/crash", "POST", report)?.optBoolean("ok") == true
 
-    /** Asks the server to delete everything it holds about this install. */
-    fun forgetMe(): Boolean = call("/v1/forget", "POST", JSONObject())?.optBoolean("ok") == true
+    /**
+     * Files a request for the developer to delete what the server holds about this install. The app
+     * can't delete anything itself; the developer approves the request from the dashboard.
+     */
+    fun requestDeletion(): Boolean = call("/v1/forget", "POST", JSONObject())?.optBoolean("ok") == true
 
     /** The non-identifying facts about this phone that registration and reports carry. */
     fun deviceInfo(context: Context): JSONObject = JSONObject().apply {

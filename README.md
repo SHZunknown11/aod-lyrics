@@ -60,7 +60,7 @@ Cloudflare Worker with a Neon Postgres database). See [`backend/README.md`](back
   Android only accepts it if it's signed with the same key.
 - **Diagnostics:** optional (switch on the terms screen and in Settings). Crash reports and feature
   use, cleaned of anything personal on the phone and again on the server, buffered offline and sent
-  in batches by Android's job scheduler. Settings → "Delete my data from the server" erases an install.
+  in batches by Android's job scheduler. Settings → "Request deletion of my data" files a request that an owner approves in the dashboard.
 
 ## How it works
 

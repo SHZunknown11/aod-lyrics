@@ -72,7 +72,7 @@ async function doLogin(){
 }
 async function logout(){ try{ await api("/logout",{method:"POST"});}catch(e){} token=""; localStorage.removeItem("aod_admin_token"); renderLogin(); }
 
-const TABS = ["overview","installs","crashes","flags","settings","config","releases","users","audit"];
+const TABS = ["overview","installs","crashes","deletions","flags","settings","config","releases","users","audit"];
 function renderApp(){
   el().innerHTML = `<header><b>AOD Lyrics</b><span class="pill">admin</span><span class="sp"></span>
     <span class="muted">${h(me.email)} · ${h(me.role)}</span> <button class="ghost" onclick="logout()">Sign out</button></header>
@@ -88,6 +88,7 @@ async function loadTab(){
     if (tab==="overview") return overview();
     if (tab==="installs") return installs();
     if (tab==="crashes") return crashes();
+    if (tab==="deletions") return deletions();
     if (tab==="flags") return flags();
     if (tab==="settings") return settings();
     if (tab==="config") return config();
@@ -196,6 +197,25 @@ async function users(){
   <button class="btn" onclick="addUser()">Add / update</button></div></div>`);
 }
 async function addUser(){ await api("/users",{method:"POST",body:JSON.stringify({email:ue.value,password:up.value,role:ur.value})}); toast("Saved"); loadTab(); }
+
+async function deletions(){
+  const d = await api("/deletion-requests");
+  const owner = me.role==="owner";
+  M(`<div class="card"><b>Data deletion requests</b>
+  <p class="muted">Sent from the app (Settings → Request deletion of my data). Nothing is deleted until an owner approves.</p>
+  <table><tr><th>Requested</th><th>Install</th><th>Device</th><th>App</th><th>Status</th><th></th></tr>
+  ${d.requests.map(r=>`<tr><td class="muted">${fmt(r.requested_at)}</td><td><code>${h(String(r.install_id).slice(0,8))}</code></td>
+    <td>${h((r.manufacturer||"")+" "+(r.model||""))}</td><td>${h(r.app_version||"—")}</td>
+    <td>${h(r.status)}${r.handled_by_email?` <span class="muted">by ${h(r.handled_by_email)}, ${fmt(r.handled_at)}</span>`:""}</td>
+    <td>${r.status==="pending"&&owner?`<button class="btn" onclick="handleDel(${r.id},'approve')">Delete data</button> <button class="btn" onclick="handleDel(${r.id},'reject')">Reject</button>`:""}</td></tr>`).join("")}
+  </table>${owner?"":'<p class="muted">Only an owner can approve or reject.</p>'}</div>`);
+}
+async function handleDel(id, action){
+  if (action==="approve" && !confirm("Permanently delete everything stored for this install?")) return;
+  const note = action==="reject" ? (prompt("Reason (optional)")||"") : "";
+  await api("/deletion-requests/"+id+"/"+action,{method:"POST",body:JSON.stringify({note})});
+  toast(action==="approve"?"Data deleted":"Request rejected"); loadTab();
+}
 
 async function audit(){
   const d = await api("/audit");
