@@ -160,6 +160,16 @@ object Prefs {
         get() = sp.getString("pending_location", "") ?: ""
         set(v) = sp.edit().putString("pending_location", v).apply()
 
+    /** Turn the phone's own AOD off while music plays (needs a one-time USB grant). */
+    var aodOffWhilePlaying: Boolean
+        get() = sp.getBoolean("aod_off_playing", true)
+        set(v) = sp.edit().putBoolean("aod_off_playing", v).apply()
+
+    /** The phone's AOD settings as they were before we turned AOD off (empty = nothing to restore). */
+    var aodSaved: String
+        get() = sp.getString("aod_saved", "") ?: ""
+        set(v) = sp.edit().putString("aod_saved", v).apply()
+
     var registeredAt: Long
         get() = sp.getLong("registered_at", 0L)
         set(v) = sp.edit().putLong("registered_at", v).apply()

@@ -177,6 +177,7 @@ class FakeAodActivity : Activity() {
         handler.postDelayed(burnInShift, 60_000)
         handler.post(watchdog)
         startProximity()
+        holdScreen(alwaysOn)
     }
 
     override fun onPause() {
@@ -185,6 +186,7 @@ class FakeAodActivity : Activity() {
         hiddenAt = SystemClock.elapsedRealtime()
         LyricsState.removeListener(stateListener)
         handler.removeCallbacksAndMessages(null)
+        holdScreen(false)
         stopProximity()
         stopLocation()
         LyricsListenerService.engine?.refreshNow()
@@ -691,8 +693,33 @@ class FakeAodActivity : Activity() {
                 pausedSince == 0L -> pausedSince = now
                 now - pausedSince > 20_000 -> { close(); return }
             }
+            if (alwaysOn) holdScreen(true) // renews the lock's safety timeout
             handler.postDelayed(this, 2_000)
         }
+    }
+
+    /**
+     * Keeps the screen on while the page is up in always-on mode. The window's keep-screen-on flag
+     * alone isn't enough on some phones (ColorOS): the lock screen's own ~10-second timeout still
+     * switched the screen off, and the page then took that for a power-button press and stayed
+     * away. A screen wake lock isn't subject to that timeout. The power button still turns the
+     * screen off as normal. A 5-minute safety timeout, renewed every 2 s by the watchdog, means a
+     * lock can never be left behind.
+     */
+    private var screenLock: PowerManager.WakeLock? = null
+
+    @Suppress("DEPRECATION")
+    private fun holdScreen(on: Boolean) {
+        if (!on) {
+            screenLock?.let { if (it.isHeld) it.release() }
+            screenLock = null
+            return
+        }
+        val lock = screenLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "AodLyrics:lyricsPage")
+            .apply { setReferenceCounted(false) }
+            .also { screenLock = it }
+        lock.acquire(5 * 60_000L)
     }
 
     /** Power button (or screen timeout): leave at once so the screen stays off. */

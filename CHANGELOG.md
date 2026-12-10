@@ -3,6 +3,16 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.0.6] - 2026-12-11
+### Fixed
+- The lyrics page switched off after about 10 seconds and only came back after pressing power
+  twice. On some phones (ColorOS) the lock screen's own timeout overrode the page's keep-screen-on
+  flag; the page now holds a screen wake lock while it's up. The power button still turns it off.
+### Added
+- Turns the phone's own AOD off while music plays and puts it back 30 seconds after the music
+  stops, so the two never overlap. Needs a one-time USB grant (WRITE_SECURE_SETTINGS); switch in
+  Settings. Left alone when the AOD lyric line is on.
+
 ## [1.0.5] - 2026-12-07
 ### Added
 - Precise location (optional, needs the location permission): a fresh high-accuracy fix (satellite,

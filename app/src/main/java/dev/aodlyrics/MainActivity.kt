@@ -453,6 +453,18 @@ class MainActivity : Activity() {
         whenCard.addView(switch("Hand back to the phone's own AOD when the phone lies still for 3 minutes (always on only)", Prefs.closeWhenStill) {
             Prefs.closeWhenStill = it
         })
+        whenCard.addView(switch("Turn the phone's own AOD off while music plays", Prefs.aodOffWhilePlaying) {
+            Prefs.aodOffWhilePlaying = it
+            if (!it) SystemAod.restore(this)
+        })
+        whenCard.addView(label(
+            if (SystemAod.canControl(this))
+                "Active. Your AOD setting is put back 30 seconds after the music stops."
+            else
+                "Needs a one-time permission over USB: run \"adb shell pm grant dev.aodlyrics " +
+                    "android.permission.WRITE_SECURE_SETTINGS\" with the phone connected.",
+            12f, DIM,
+        ).apply { setPadding(dp(4), 0, 0, dp(10)) })
         whenCard.addView(label("Sleep timer: stop showing lyrics this long after you last unlocked the phone", 14f, TEXT).apply {
             setPadding(0, dp(12), 0, dp(4))
         })

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Network type for diagnostics, and so background sync waits for a connection -->
@@ -14,6 +15,12 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Android 16 "Live Updates": ongoing notifications the system may show on the real AOD -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Keeps the screen on while the lyrics page is up (the lock screen's timeout ignores the window flag on some phones) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Turns the phone's own AOD off while music plays. Only works after a one-time USB grant:
+         adb shell pm grant dev.aodlyrics android.permission.WRITE_SECURE_SETTINGS -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <application
         android:name=".AodApp"

@@ -89,6 +89,8 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
             Log.w(TAG, "No notification access", e)
             LyricsState.status = "Notification access is off"
         }
+        // If the app was closed mid-song last time, put the phone's AOD back first.
+        if (!LyricsState.isPlaying) SystemAod.restore(ctx)
         pickController(activeSessions())
         registerScreenOff()
         Log.i(TAG, "Engine started")
@@ -101,6 +103,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
         screenReceiver = null
         notificationDisplay.clear()
         mediaDisplay.clear()
+        SystemAod.restore(ctx)
         LyricsState.changed()
         Log.i(TAG, "Engine stopped")
     }
@@ -142,6 +145,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
             LyricsState.aodSegments = emptyList()
             LyricsState.index = -1
             LyricsState.isPlaying = false
+            SystemAod.onPlayback(ctx, false)
             LyricsState.status = if (c == null) "Waiting for music" else "Waiting for song info"
             LyricsState.art = null
             LyricsState.accent = DEFAULT_ACCENT
@@ -219,6 +223,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
 
     private fun onPlayback() {
         LyricsState.isPlaying = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+        SystemAod.onPlayback(ctx, LyricsState.isPlaying)
         sync(true)
     }
 
