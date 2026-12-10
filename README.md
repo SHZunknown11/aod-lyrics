@@ -1,6 +1,6 @@
 # AOD Lyrics
 
-Synced lyrics for the song playing in **YouTube Music**, shown on a battery-friendly
+Synced lyrics for the song playing in **YouTube Music** or **Spotify**, shown on a battery-friendly
 lock-screen page that takes over when the screen turns off.
 
 Android 8.0 or newer, any brand · Kotlin · no third-party libraries · tested on an Oppo Reno 12 Pro (ColorOS 16 / Android 16)
@@ -24,7 +24,7 @@ Android 8.0 or newer, any brand · Kotlin · no third-party libraries · tested 
 2. Open **AOD Lyrics**, go to **Settings → Setup** and tap each button until it shows ✅:
    notifications, notification access, battery not optimised, showing over the lock screen.
    The Setup card also says what your phone's brand needs to keep it running.
-3. Play a song in YouTube Music and lock the phone.
+3. Play a song in YouTube Music or Spotify and lock the phone.
 
 New versions install over the old one; your settings and saved lyrics stay. Older versions are
 on the [Releases](https://github.com/SHZunknown11/aod-lyrics/releases) page.
@@ -34,7 +34,7 @@ always-on display needs an AOD that shows what's playing (tested on OPPO/OnePlus
 
 ## Features
 
-- Follows YouTube Music automatically (song, position, pause, seek) through Android's media sessions.
+- Follows YouTube Music and Spotify automatically (song, position, pause, seek) through Android's media sessions.
 - Synced lyrics from [LRCLIB](https://lrclib.net), saved on the phone after the first play.
 - Full lyrics page as your always-on display: black screen, time and date, a lyrics column
   that glides up line by line. Nothing is redrawn between lines.

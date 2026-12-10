@@ -280,7 +280,7 @@ class MainActivity : Activity() {
         }
         row2.addView(smallButton("Search again") { LyricsListenerService.engine?.searchAgain() })
         row2.addView(smallButton("Sync lyrics yourself") {
-            if (LyricsState.nowPlaying == null) toast("Play a song in YouTube Music first")
+            if (LyricsState.nowPlaying == null) toast("Play a song in YouTube Music or Spotify first")
             else startActivity(Intent(this, SyncActivity::class.java))
         })
         page.addView(row2)
@@ -309,7 +309,7 @@ class MainActivity : Activity() {
             np != null -> np.artist
             !hasNotificationAccess() -> "Turn on notification access in Settings"
             engine == null -> "Lyrics service is starting… (see Settings if this stays)"
-            else -> "Play a song in YouTube Music"
+            else -> "Play a song in YouTube Music or Spotify"
         }
         statusText.text = if (np != null) LyricsState.status else ""
         offsetText.text = if (np != null) "Lyrics timing  %+.1f s".format(Prefs.offsetFor(np.songId) / 1000.0) else ""
@@ -341,7 +341,7 @@ class MainActivity : Activity() {
         highlighted = -1
         if (lyrics == null) {
             if (LyricsState.nowPlaying == null) {
-                lyricsBox.addView(label("Play a song in YouTube Music and its lyrics will appear here.\n\nThen lock your phone to see them on the lock screen.", 16f, DIM).apply {
+                lyricsBox.addView(label("Play a song in YouTube Music or Spotify and its lyrics will appear here.\n\nThen lock your phone to see them on the lock screen.", 16f, DIM).apply {
                     setPadding(dp(4), dp(24), dp(4), 0)
                 })
             }
@@ -462,7 +462,8 @@ class MainActivity : Activity() {
                 "Active. Your AOD setting is put back 30 seconds after the music stops."
             else
                 "Needs a one-time permission over USB: run \"adb shell pm grant dev.aodlyrics " +
-                    "android.permission.WRITE_SECURE_SETTINGS\" with the phone connected.",
+                    "android.permission.WRITE_SECURE_SETTINGS\" with the phone connected. On OPPO, OnePlus " +
+                    "and realme, first turn on Developer options → \"Disable permission monitoring\".",
             12f, DIM,
         ).apply { setPadding(dp(4), 0, 0, dp(10)) })
         whenCard.addView(label("Sleep timer: stop showing lyrics this long after you last unlocked the phone", 14f, TEXT).apply {
@@ -522,7 +523,7 @@ class MainActivity : Activity() {
 
         col.addView(section("Options"))
         val opts = card()
-        opts.addView(switch("Only follow YouTube Music", Prefs.onlyYouTubeMusic) {
+        opts.addView(switch("Only follow YouTube Music and Spotify (ignore videos, voice notes and other apps)", Prefs.onlyYouTubeMusic) {
             Prefs.onlyYouTubeMusic = it
             LyricsListenerService.engine?.onSettingsChanged()
         })
@@ -570,7 +571,7 @@ class MainActivity : Activity() {
             })
         })
         opts.addView(button("Preview the lock-screen lyrics") {
-            if (LyricsState.nowPlaying == null) toast("Play a song in YouTube Music first")
+            if (LyricsState.nowPlaying == null) toast("Play a song in YouTube Music or Spotify first")
             else startActivity(Intent(this, FakeAodActivity::class.java))
         })
         col.addView(opts)

@@ -63,7 +63,7 @@ class SyncActivity : Activity() {
         Prefs.init(this)
         val np = LyricsState.nowPlaying
         if (np == null || LyricsListenerService.engine == null) {
-            toast("Play the song in YouTube Music first")
+            toast("Play the song in YouTube Music or Spotify first")
             finish()
             return
         }

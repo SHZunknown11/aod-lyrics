@@ -12,6 +12,7 @@ All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https:/
 - Turns the phone's own AOD off while music plays and puts it back 30 seconds after the music
   stops, so the two never overlap. Needs a one-time USB grant (WRITE_SECURE_SETTINGS); switch in
   Settings. Left alone when the AOD lyric line is on.
+- Spotify: the app now follows Spotify as well as YouTube Music.
 
 ## [1.0.5] - 2026-12-07
 ### Added

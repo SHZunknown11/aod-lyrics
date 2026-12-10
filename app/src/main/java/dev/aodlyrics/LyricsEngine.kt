@@ -30,6 +30,9 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
 
     companion object {
         const val YT_MUSIC = "com.google.android.apps.youtube.music"
+        const val SPOTIFY = "com.spotify.music"
+        /** The music apps followed when "only music apps" is on. */
+        val MUSIC_APPS = setOf(YT_MUSIC, SPOTIFY)
         const val FULLSCREEN_ID = 12
 
         /**
@@ -115,7 +118,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
 
     private fun pickController(list: List<MediaController>?) {
         val candidates = list.orEmpty().filter {
-            it.packageName != ctx.packageName && (!Prefs.onlyYouTubeMusic || it.packageName == YT_MUSIC)
+            it.packageName != ctx.packageName && (!Prefs.onlyYouTubeMusic || it.packageName in MUSIC_APPS)
         }
         val best = candidates.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: candidates.firstOrNull { it.sessionToken == controller?.sessionToken }

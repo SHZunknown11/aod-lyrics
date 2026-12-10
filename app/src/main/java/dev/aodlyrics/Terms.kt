@@ -23,18 +23,18 @@ object Terms {
             "until they are replaced by an updated text, which the app will show you and ask you to accept again.",
 
         "What the app does" to
-            "AOD Lyrics shows the lyrics of the song you are playing in YouTube Music, line by line and in time with the " +
+            "AOD Lyrics shows the lyrics of the song you are playing in YouTube Music or Spotify, line by line and in time with the " +
             "music, on your lock screen and on a dark always-on page designed to use as little power as possible. It can " +
             "also show the next turn and a simple outline map while Google Maps is giving you directions. The app reads " +
-            "the song title, artist, length and playback position that YouTube Music shares with your phone, looks up " +
+            "the song title, artist, length and playback position that the music app shares with your phone, looks up " +
             "matching lyrics, saves them on your phone so the same song works offline next time, and draws the current " +
-            "line. The app is not made by, affiliated with, or endorsed by Google, YouTube, OPPO or any phone maker, and " +
+            "line. The app is not made by, affiliated with, or endorsed by Google, YouTube, Spotify, OPPO or any phone maker, and " +
             "all product names belong to their owners.",
 
         "Permissions and why they are needed" to
             "The app asks for permissions only when a feature needs them, and you can refuse or withdraw any of them in " +
             "your phone's settings at any time; features that depend on a refused permission simply stay off. " +
-            "Notification access lets the app see which song YouTube Music is playing and, if you turn on directions, the " +
+            "Notification access lets the app see which song YouTube Music or Spotify is playing and, if you turn on directions, the " +
             "turn instructions Google Maps shows; the app ignores the content of every other app's notifications and never " +
             "stores or sends them. Permission to post notifications lets the app show the current line and its controls. " +
             "Full-screen and show-over-lock-screen access lets the always-on lyrics page appear when the screen turns off. " +
