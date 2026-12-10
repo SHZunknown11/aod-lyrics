@@ -3,6 +3,15 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.0.7] - 2026-12-11
+### Added
+- iPhone app (iOS 17+, `ios/`): Spotify and Apple Music, lyrics page, lock screen / always-on
+  display / Dynamic Island via a Live Activity, same terms, server and dashboard. Unsigned IPA on
+  every release (install with Sideloadly or AltStore). YouTube Music can't be supported on iPhone.
+### Changed
+- "Close the lyrics page when the phone lies still" (was "Hand back to the phone's own AOD").
+- Dashboard shows iPhones' iOS versions correctly.
+
 ## [1.0.6] - 2026-12-11
 ### Fixed
 - The lyrics page switched off after about 10 seconds and only came back after pressing power

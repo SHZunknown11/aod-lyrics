@@ -7,6 +7,13 @@ Android 8.0 or newer, any brand · Kotlin · no third-party libraries · tested 
 
 ## Download
 
+**iPhone:** download `AodLyrics-iOS-unsigned.ipa` from the
+[latest release](https://github.com/SHZunknown11/aod-lyrics/releases/latest) and install it with
+Sideloadly or AltStore. See [ios/README.md](ios/README.md) (Spotify and Apple Music; YouTube Music
+isn't possible on iPhone).
+
+**Android:**
+
 **[Download AodLyrics.apk](https://github.com/SHZunknown11/aod-lyrics/releases/latest/download/AodLyrics.apk)**
 (always the latest version) or scan this with your phone's camera:
 
