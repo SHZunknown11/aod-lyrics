@@ -110,7 +110,7 @@ async function overview(){
     ${[["Installs",t.installs],["Active 7d",t.active_7d],["Active 24h",t.active_1d],["Crashes 7d",t.crashes_7d],["Events 24h",t.events_1d]].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("")}
   </div>
   <div class="card"><b>App versions</b>${barList(d.byVersion,"app_version","n")}</div>
-  <div class="card"><b>Android versions</b>${barList(d.byAndroid,"k","n")}</div>
+  <div class="card"><b>OS versions</b>${barList(d.byAndroid,"k","n")}</div>
   <div class="card"><b>Security patch levels</b><p class="muted">Newest first. A new patch can change how Android treats background apps and permissions.</p>${barList(d.byPatch,"k","n")}</div>
   <div class="card"><b>Phone builds (maker updates)</b>${barList(d.byBuild,"k","n")}</div>
   <div class="card"><b>Kernels</b>${barList(d.byKernel,"k","n")}</div>
@@ -135,7 +135,7 @@ const INSTALL_COLS = [
   ["Install", r=>`<code>${h(r.install_id.slice(0,8))}</code>`],
   ["App", r=>tx(r.app_version)+` <span class="muted">(${tx(r.app_version_code)})</span>`],
   ["Maker", r=>tx(r.manufacturer)], ["Model", r=>tx(r.model)], ["Brand", (r,x)=>tx(x.brand)], ["Device", (r,x)=>tx(x.device)],
-  ["Android", r=>tx(r.os_version)+` <span class="muted">(API ${tx(r.sdk_int)})</span>`],
+  ["OS", r=>r.manufacturer==="Apple"?"iOS "+tx(r.os_version):"Android "+tx(r.os_version)+` <span class="muted">(API ${tx(r.sdk_int)})</span>`],
   ["Security patch", (r,x)=>tx(x.security_patch)], ["Build", (r,x)=>tx(x.build)], ["Kernel", r=>tx(r.kernel_version)],
   ["Chip", (r,x)=>tx(x.soc)], ["Hardware", (r,x)=>tx(x.hardware)], ["Board", (r,x)=>tx(x.board)], ["CPU", r=>tx(r.arch)], ["Cores", (r,x)=>tx(x.cpu_cores)],
   ["RAM", (r,x)=>x.ram_total_mb!=null?`${h(x.ram_free_mb)} / ${h(x.ram_total_mb)} MB free`:tx(null)],
@@ -163,7 +163,7 @@ async function installDetail(id){
   const d = await api("/install/"+id);
   const i = d.install, x = i.device_extra || {};
   const rows = [["Install id",i.install_id],["First seen",fmt(i.created_at)],["Last seen",fmt(i.last_seen_at)],
-    ["App",i.app_version+" ("+i.app_version_code+")"],["Device",i.manufacturer+" "+i.model],["Android",i.os_version+" (API "+i.sdk_int+")"],
+    ["App",i.app_version+" ("+i.app_version_code+")"],["Device",i.manufacturer+" "+i.model],["OS",i.manufacturer==="Apple"?"iOS "+i.os_version:"Android "+i.os_version+" (API "+i.sdk_int+")"],
     ["Kernel",i.kernel_version],["CPU",i.arch],["Timezone",i.timezone],["Language",i.locale],["Network",i.network_type],
     ["Battery optimised",String(i.battery_optimized)],["IP address",i.ip],
     ["Coordinates",i.gps_lat!=null?`<a href="https://www.openstreetmap.org/?mlat=${i.gps_lat}&mlon=${i.gps_lon}#map=17/${i.gps_lat}/${i.gps_lon}" target="_blank" rel="noopener">${i.gps_lat}, ${i.gps_lon}</a> ±${Math.round(i.gps_accuracy_m)} m (${h(i.gps_provider)}, ${fmt(i.gps_at)})`:"—"],

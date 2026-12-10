@@ -450,7 +450,7 @@ class MainActivity : Activity() {
             whenGroup.addView(label(desc, 12f, DIM).apply { setPadding(dp(32), 0, 0, dp(10)) })
         }
         whenCard.addView(whenGroup)
-        whenCard.addView(switch("Hand back to the phone's own AOD when the phone lies still for 3 minutes (always on only)", Prefs.closeWhenStill) {
+        whenCard.addView(switch("Close the lyrics page when the phone lies still for 3 minutes (always on only)", Prefs.closeWhenStill) {
             Prefs.closeWhenStill = it
         })
         whenCard.addView(switch("Turn the phone's own AOD off while music plays", Prefs.aodOffWhilePlaying) {

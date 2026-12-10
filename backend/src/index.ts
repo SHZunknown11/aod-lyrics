@@ -250,7 +250,8 @@ async function adminApi(request: Request, env: Env, url: URL, path: string): Pro
     const byBrand = await sql`SELECT manufacturer, count(*) AS n FROM installs WHERE deleted_at IS NULL GROUP BY manufacturer ORDER BY n DESC LIMIT 12`;
     const bySdk = await sql`SELECT sdk_int, count(*) AS n FROM installs WHERE deleted_at IS NULL GROUP BY sdk_int ORDER BY sdk_int`;
     // What changes under the app: Android versions, security patches, phone builds, kernels.
-    const byAndroid = await sql`SELECT 'Android ' || coalesce(os_version,'?') || ' (API ' || coalesce(sdk_int::text,'?') || ')' AS k, count(*) AS n
+    const byAndroid = await sql`SELECT CASE WHEN manufacturer = 'Apple' THEN 'iOS ' || coalesce(os_version,'?')
+        ELSE 'Android ' || coalesce(os_version,'?') || ' (API ' || coalesce(sdk_int::text,'?') || ')' END AS k, count(*) AS n
       FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY n DESC LIMIT 15`;
     const byPatch = await sql`SELECT coalesce(device_extra->>'security_patch','unknown') AS k, count(*) AS n
       FROM installs WHERE deleted_at IS NULL GROUP BY 1 ORDER BY 1 DESC LIMIT 20`;
