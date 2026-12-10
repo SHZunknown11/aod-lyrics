@@ -60,7 +60,7 @@ final class SpotifySource: NSObject, SPTAppRemoteDelegate, SPTAppRemotePlayerSta
     /// The URL Spotify sends back after asking for permission.
     @discardableResult
     func handle(url: URL) -> Bool {
-        guard let r = remote, let params = r.authorizationParametersFromURL(url) else { return false }
+        guard let r = remote, let params = r.authorizationParameters(from: url) else { return false }
         if let t = params[SPTAppRemoteAccessTokenKey] {
             token = t
             connect()
