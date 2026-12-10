@@ -1,0 +1,75 @@
+# AOD Lyrics for iPhone. Generate the Xcode project with XcodeGen:  cd ios && xcodegen generate
+name: AodLyrics
+options:
+  bundleIdPrefix: dev.aodlyrics
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  SpotifyiOS:
+    url: https://github.com/spotify/ios-sdk
+    exactVersion: 5.0.1
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  AodLyrics:
+    type: application
+    platform: iOS
+    sources:
+      - path: AodLyrics
+      - path: Shared
+    dependencies:
+      - package: SpotifyiOS
+      - target: AodLyricsWidget
+    info:
+      path: AodLyrics/Info.plist
+      properties:
+        CFBundleDisplayName: AOD Lyrics
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        # Keeps the lyrics moving on the lock screen while another app plays the music.
+        UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        NSAppleMusicUsageDescription: "AOD Lyrics reads which song Apple Music is playing, and where it is in the song, to show its lyrics in time."
+        NSLocationWhenInUseUsageDescription: "Your location is sent to the developer while you use the app, at most every 9 hours, as explained in the Terms and Privacy Policy. The app works without it."
+        LSApplicationQueriesSchemes: [spotify]
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.aodlyrics.spotify
+            CFBundleURLSchemes: [aodlyrics]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.aodlyrics
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: NO
+  AodLyricsWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AodLyricsWidget
+      - path: Shared
+    info:
+      path: AodLyricsWidget/Info.plist
+      properties:
+        CFBundleDisplayName: AOD Lyrics
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.aodlyrics.LiveActivity
+        SKIP_INSTALL: YES

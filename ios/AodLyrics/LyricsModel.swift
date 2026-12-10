@@ -1,0 +1,296 @@
+import SwiftUI
+import UIKit
+
+/// Settings, kept on the phone.
+enum AppSettings {
+    private static let d = UserDefaults.standard
+
+    static var spotifyClientID: String {
+        get { d.string(forKey: "spotify_client_id") ?? "" }
+        set { d.set(newValue, forKey: "spotify_client_id") }
+    }
+    /// Lyrics on the lock screen, always-on display and Dynamic Island.
+    static var liveActivity: Bool {
+        get { d.object(forKey: "live_activity") as? Bool ?? true }
+        set { d.set(newValue, forKey: "live_activity") }
+    }
+    /// Keep the lock-screen lyrics moving while the app is in the background.
+    static var keepAlive: Bool {
+        get { d.object(forKey: "keep_alive") as? Bool ?? true }
+        set { d.set(newValue, forKey: "keep_alive") }
+    }
+    /// Keep the screen on while the lyrics page is open and music plays.
+    static var keepScreenOn: Bool {
+        get { d.object(forKey: "keep_screen_on") as? Bool ?? true }
+        set { d.set(newValue, forKey: "keep_screen_on") }
+    }
+    /// Turn the brightness down on the lyrics page (it goes back when you leave).
+    static var dimPage: Bool {
+        get { d.object(forKey: "dim_page") as? Bool ?? true }
+        set { d.set(newValue, forKey: "dim_page") }
+    }
+    static var textSize: Double {
+        get { d.object(forKey: "text_size") as? Double ?? 30 }
+        set { d.set(newValue, forKey: "text_size") }
+    }
+    /// Per-song timing correction in ms (+ = lyrics later).
+    static func offset(_ songId: String) -> Int { d.integer(forKey: "offset_" + songId) }
+    static func setOffset(_ songId: String, _ ms: Int) { d.set(ms, forKey: "offset_" + songId) }
+}
+
+/// Follows Spotify or Apple Music, finds the lyrics, keeps the current line in time and puts it
+/// on the lock screen.
+@MainActor
+final class LyricsModel: ObservableObject {
+    @Published private(set) var nowPlaying: NowPlaying?
+    @Published private(set) var lyrics: Lyrics?
+    @Published private(set) var index = -1
+    @Published private(set) var status = "Play a song in Spotify or Apple Music"
+    @Published private(set) var spotifyStatus = "Not connected"
+    @Published private(set) var appleMusicAllowed = false
+    @Published private(set) var loading = false
+
+    let spotify = SpotifySource()
+    let apple = AppleMusicSource()
+    private let live = LiveLyrics()
+    private let keepAlive = KeepAlive()
+    let location = LocationReporter()
+
+    private var tick: DispatchWorkItem?
+    private var poll: Timer?
+    private var loadTask: Task<Void, Never>?
+    private var isForeground = true
+    private var pageVisible = false
+    private var savedBrightness: CGFloat?
+    private var pausedSince: Date?
+    private var started = false
+
+    init() {
+        spotify.onUpdate = { [weak self] in self?.sourcesChanged() }
+        spotify.onStatus = { [weak self] s in self?.spotifyStatus = s }
+        apple.onUpdate = { [weak self] in self?.sourcesChanged() }
+        if Terms.accepted { start() }
+    }
+
+    /// Starts everything once the terms are accepted.
+    func start() {
+        guard !started else { return }
+        started = true
+        apple.start(ask: false) { [weak self] ok in self?.appleMusicAllowed = ok }
+        spotify.configure(clientID: AppSettings.spotifyClientID)
+        spotify.connect()
+        location.captureIfDue()
+        Task { await Api.checkIn() }
+        poll = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollTick() }
+        }
+    }
+
+    func termsAccepted() {
+        start()
+        location.askPermission()
+        Task { await Api.track("usage", ["first_run": true, "platform": "ios"]) }
+    }
+
+    // MARK: Player sources
+
+    func connectSpotify() {
+        spotify.configure(clientID: AppSettings.spotifyClientID)
+        if spotify.hasToken { spotify.connect() } else { spotify.authorize() }
+    }
+
+    func reauthorizeSpotify() {
+        spotify.configure(clientID: AppSettings.spotifyClientID)
+        spotify.authorize()
+    }
+
+    func allowAppleMusic() {
+        apple.start(ask: true) { [weak self] ok in self?.appleMusicAllowed = ok }
+    }
+
+    private func pollTick() {
+        apple.refresh()
+        // Spotify sends changes itself; ask now and then in case one was missed.
+        if spotify.isConnected, Int(Date().timeIntervalSince1970) % 15 < 3 { spotify.refresh() }
+        updateKeepAlive()
+    }
+
+    private func sourcesChanged() {
+        let all = [spotify.nowPlaying, apple.nowPlaying].compactMap { $0 }
+        let np = all.first(where: { $0.isPlaying }) ?? all.max(by: { $0.positionAt < $1.positionAt })
+        let changed = np?.id != nowPlaying?.id
+        nowPlaying = np
+        if np?.isPlaying == true { pausedSince = nil } else if pausedSince == nil { pausedSince = Date() }
+        if changed {
+            index = -1
+            lyrics = nil
+            load(np)
+        }
+        updateIdleTimer()
+        updateKeepAlive()
+        sync()
+    }
+
+    private func load(_ np: NowPlaying?) {
+        loadTask?.cancel()
+        guard let np else {
+            status = "Play a song in Spotify or Apple Music"
+            loading = false
+            return
+        }
+        loading = true
+        status = "Looking for lyrics…"
+        loadTask = Task { [weak self] in
+            let found = await Lrclib.find(np)
+            guard let self, !Task.isCancelled, self.nowPlaying?.id == np.id else { return }
+            self.loading = false
+            self.lyrics = found
+            if found == nil {
+                self.status = "No lyrics found for this song"
+            } else if found?.isSynced == false {
+                self.status = "These lyrics aren't timed"
+            } else {
+                self.status = ""
+            }
+            self.sync()
+        }
+    }
+
+    // MARK: Timing
+
+    /// Works out the current line and wakes up exactly when the next one starts.
+    private func sync() {
+        tick?.cancel()
+        tick = nil
+        guard let np = nowPlaying, let lines = lyrics?.lines, !lines.isEmpty else {
+            pushLive()
+            return
+        }
+        let pos = np.currentPositionMs() + AppSettings.offset(np.id)
+        let idx = lines.lastIndex(where: { $0.timeMs <= pos }) ?? -1
+        if idx != index { index = idx }
+        pushLive()
+        guard np.isPlaying, idx + 1 < lines.count else { return }
+        let delay = max(0.03, Double(lines[idx + 1].timeMs - pos) / 1000) + 0.015
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.sync() } }
+        tick = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    func nudge(_ ms: Int) {
+        guard let np = nowPlaying else { return }
+        AppSettings.setOffset(np.id, ms == 0 ? 0 : AppSettings.offset(np.id) + ms)
+        sync()
+    }
+
+    var currentOffset: Int { nowPlaying.map { AppSettings.offset($0.id) } ?? 0 }
+
+    // MARK: Lock screen
+
+    private func pushLive() {
+        guard AppSettings.liveActivity, Terms.accepted, let np = nowPlaying else {
+            Task { await live.end() }
+            return
+        }
+        let lines = lyrics?.lines ?? []
+        var line: String
+        var next = ""
+        if !lines.isEmpty {
+            line = index >= 0 ? lines[index].text : "♪"
+            if line.trimmingCharacters(in: .whitespaces).isEmpty { line = "♪" }
+            if index + 1 < lines.count { next = lines[index + 1].text }
+        } else {
+            line = loading ? "…" : (status.isEmpty ? np.title : status)
+        }
+        let state = LyricsActivityAttributes.ContentState(
+            title: np.title, artist: np.artist, line: line, next: next,
+            isPlaying: np.isPlaying, source: np.source)
+        let canStart = isForeground
+        Task { await live.show(state, canStart: canStart) }
+    }
+
+    func liveActivitySettingChanged() {
+        if AppSettings.liveActivity { pushLive() } else { Task { await live.end() } }
+        updateKeepAlive()
+    }
+
+    // MARK: Staying alive in the background
+
+    /// Runs while a song is playing (and up to 10 minutes after it's paused), only if the person
+    /// wants the lock-screen lyrics to keep moving.
+    private func updateKeepAlive() {
+        let recentlyPlaying = nowPlaying != nil && (pausedSince == nil || Date().timeIntervalSince(pausedSince!) < 600)
+        if AppSettings.keepAlive && AppSettings.liveActivity && recentlyPlaying {
+            keepAlive.start()
+        } else {
+            keepAlive.stop()
+            if nowPlaying == nil || (pausedSince.map { Date().timeIntervalSince($0) > 600 } ?? false) {
+                Task { await live.end() }
+            }
+        }
+    }
+
+    // MARK: App and page
+
+    func scenePhaseChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            isForeground = true
+            if started {
+                spotify.configure(clientID: AppSettings.spotifyClientID)
+                spotify.connect()
+                apple.refresh()
+                location.captureIfDue()
+                Task { await Api.checkIn() }
+            }
+            pushLive()
+        case .background:
+            isForeground = false
+            restoreBrightness()
+            if !(AppSettings.keepAlive && keepAlive.isRunning) { spotify.disconnect() }
+        default:
+            break
+        }
+    }
+
+    func setPageVisible(_ visible: Bool) {
+        pageVisible = visible
+        updateIdleTimer()
+    }
+
+    /// Screen stays on and dims while the lyrics page is open and music plays.
+    private func updateIdleTimer() {
+        let on = pageVisible && isForeground && nowPlaying?.isPlaying == true
+        UIApplication.shared.isIdleTimerDisabled = on && AppSettings.keepScreenOn
+        if on && AppSettings.dimPage {
+            if savedBrightness == nil {
+                savedBrightness = UIScreen.main.brightness
+                UIScreen.main.brightness = min(UIScreen.main.brightness, 0.25)
+            }
+        } else {
+            restoreBrightness()
+        }
+    }
+
+    /// Full brightness while the person is touching the page; dims again after a few seconds.
+    func pageTouched() {
+        guard savedBrightness != nil else { return }
+        restoreBrightness()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            MainActor.assumeIsolated { self?.updateIdleTimer() }
+        }
+    }
+
+    private func restoreBrightness() {
+        if let b = savedBrightness {
+            UIScreen.main.brightness = b
+            savedBrightness = nil
+        }
+    }
+
+    func settingsChanged() {
+        updateIdleTimer()
+        updateKeepAlive()
+        pushLive()
+    }
+}

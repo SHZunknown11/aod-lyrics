@@ -1,0 +1,68 @@
+name: iOS
+
+# Builds the iPhone app on a Mac (GitHub's), unsigned. Install it with Sideloadly or AltStore,
+# which sign it with your own Apple ID (see ios/README.md).
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set +e
+          xcodebuild -project AodLyrics.xcodeproj -scheme AodLyrics \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1
+          status=$?
+          grep -E "error:|warning: .*(deprecated|will never be executed)" build.log | sort -u | head -80
+          tail -5 build.log
+          exit $status
+
+      - name: Make the IPA
+        working-directory: ios
+        run: |
+          APP=build/Build/Products/Release-iphoneos/AodLyrics.app
+          test -d "$APP/PlugIns/AodLyricsWidget.appex"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry AodLyrics-iOS-unsigned.ipa Payload
+          ls -la AodLyrics-iOS-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AodLyrics-iOS-unsigned
+          path: ios/AodLyrics-iOS-unsigned.ipa
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The Android job creates the release; wait for it.
+          for i in $(seq 1 20); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
+          gh release upload "$GITHUB_REF_NAME" ios/AodLyrics-iOS-unsigned.ipa --clobber
