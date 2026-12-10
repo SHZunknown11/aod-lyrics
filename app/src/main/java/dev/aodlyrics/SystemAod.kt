@@ -28,12 +28,12 @@ object SystemAod {
 
     /**
      * Where phones keep their AOD switch: (table, key). Only keys that exist on this phone and are
-     * on ("1") are touched. AOSP/Pixel/OnePlus use doze_always_on; others use their own names.
+     * on ("1") are touched. AOSP/Pixel use doze_always_on; ColorOS uses Setting_AodEnable and Setting_AodSwitchEnable.
      */
     private val KEYS = listOf(
         "secure" to "doze_always_on",
-        "secure" to "Setting_AodEnable",
-        "secure" to "aod_switch_enable",
+        "secure" to "Setting_AodEnable",        // ColorOS / OPPO / OnePlus / realme
+        "secure" to "Setting_AodSwitchEnable",  // ColorOS
         "system" to "aod_mode",
         "system" to "aod_show_state",
     )
