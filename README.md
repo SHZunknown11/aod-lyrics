@@ -1,5 +1,10 @@
 # AOD Lyrics
 
+[![Android build](https://github.com/SHZunknown11/aod-lyrics/actions/workflows/build.yml/badge.svg)](https://github.com/SHZunknown11/aod-lyrics/actions/workflows/build.yml)
+[![iOS build](https://github.com/SHZunknown11/aod-lyrics/actions/workflows/ios.yml/badge.svg)](https://github.com/SHZunknown11/aod-lyrics/actions/workflows/ios.yml)
+[![Latest release](https://img.shields.io/github/v/release/SHZunknown11/aod-lyrics)](https://github.com/SHZunknown11/aod-lyrics/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/SHZunknown11/aod-lyrics/total)](https://github.com/SHZunknown11/aod-lyrics/releases)
+
 Synced lyrics for the song playing in **YouTube Music** or **Spotify**, shown on a battery-friendly
 lock-screen page that takes over when the screen turns off.
 
@@ -72,9 +77,15 @@ Cloudflare Worker with a Neon Postgres database). See [`backend/README.md`](back
 - **Updates:** add a release in the dashboard, then roll it out to a percentage of phones, raise it
   to 100 %, or pull it back. A release can be marked required. People install it themselves, and
   Android only accepts it if it's signed with the same key.
-- **Diagnostics:** optional (switch on the terms screen and in Settings). Crash reports and feature
+- **Diagnostics:** required to use the app (agreed on the terms screen). Crash reports and feature
   use, cleaned of anything personal on the phone and again on the server, buffered offline and sent
-  in batches by Android's job scheduler. Settings → "Request deletion of my data" files a request that an owner approves in the dashboard.
+  in batches by Android's job scheduler.
+- **Location:** only if you allow it. It draws the roads on the directions map, and the phone's
+  precise position is sent to the developer's server while you're using the app, at most once every
+  nine hours (only the latest position is kept). Without the permission everything else still works.
+  The full list of what the server receives is in the terms (`Terms.kt`).
+- **Deleting your data:** Settings → "Request deletion of my data" files a request that an owner
+  approves in the dashboard.
 
 ## How it works
 
