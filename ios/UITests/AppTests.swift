@@ -192,8 +192,10 @@ final class AppTests: XCTestCase {
         _ = nextLine(after: first, timeout: 15)
         XCTAssertTrue(app.staticTexts["Placeholder Artist  ·  Spotify"].exists)
         app.buttons["Settings"].tap()
-        XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Disconnect Spotify"].waitForExistence(timeout: 10))
+        sleep(2)
         shot("13-spotify-connected")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Connected' OR value CONTAINS 'Connected'")).firstMatch.exists)
         app.buttons["Disconnect Spotify"].tap()
         app.buttons["Set up Spotify"].tap()
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
@@ -226,7 +228,8 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(still, bar.label, "Paused, so the line must stay")
     }
 
-    /// The real website: only checks that it opens in the app. What it shows is in the picture.
+    /// The real website. It must open; whether a song then plays depends on YouTube, so that part is
+    /// only shown in the pictures and the log.
     func testBRealYouTubeMusic() {
         launch("youtubeReal")
         acceptTerms()
@@ -235,6 +238,16 @@ final class AppTests: XCTestCase {
         sleep(20)
         shot("17-real-youtube-music")
         XCTAssertFalse(app.buttons["Try again"].exists)
+        let page = app.webViews.firstMatch, bar = app.buttons["backToLyrics"]
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.76)).tap() // the first song in a list
+        for i in 1...4 {
+            sleep(12)
+            print("REALYT \(i * 12) s: \(bar.label)")
+        }
+        shot("19-real-song-player")
+        bar.tap()
+        sleep(3)
+        shot("20-real-song-lyrics")
     }
 
     func testCNoInternet() {

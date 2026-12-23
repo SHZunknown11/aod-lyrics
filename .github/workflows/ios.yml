@@ -120,7 +120,7 @@ jobs:
           xcodebuild test -project AodLyrics.xcodeproj -scheme AodLyrics -destination "id=$ID" \
             -derivedDataPath build -resultBundlePath result.xcresult > test.log 2>&1
           status=$?
-          grep -E "error:|Test Case|LOCKSCREEN|Executed|TEST (SUCC|FAIL)" test.log
+          grep -E "error:|Test Case|LOCKSCREEN|REALYT|Executed|TEST (SUCC|FAIL)" test.log
           tail -5 test.log
           exit $status
 
