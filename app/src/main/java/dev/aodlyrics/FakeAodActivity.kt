@@ -195,6 +195,12 @@ class FakeAodActivity : Activity() {
         if (!getSystemService(PowerManager::class.java).isInteractive) finish()
     }
 
+    override fun finish() {
+        val why = Throwable().stackTrace.drop(1).take(2).joinToString(" < ") { "${it.methodName}:${it.lineNumber}" }
+        android.util.Log.i("AodLyrics", "Page closing ($why)")
+        super.finish()
+    }
+
     override fun onDestroy() {
         runCatching { unregisterReceiver(unlockReceiver) }
         runCatching { unregisterReceiver(screenOffReceiver) }
@@ -726,6 +732,8 @@ class FakeAodActivity : Activity() {
     /** Power button (or screen timeout): leave at once so the screen stays off. */
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            // A late message from before this page woke the screen: the screen is on, so stay.
+            if (getSystemService(PowerManager::class.java).isInteractive) return
             hiddenAt = SystemClock.elapsedRealtime()
             showing = false
             finish()
