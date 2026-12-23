@@ -106,7 +106,7 @@ sh("svc wifi disable; svc data disable; cmd connectivity airplane-mode enable; s
 sh("settings put system screen_off_timeout 600000; settings put secure doze_always_on 0")
 sh("settings put global sysui_demo_allowed 1; input keyevent 82")
 sh("logcat -c")
-adb("emu", "sensor", "set", "proximity", "10")   # not in a pocket
+print("proximity", adb("emu", "sensor", "set", "proximity", "10"), adb("emu", "sensor", "get", "proximity"))   # not in a pocket
 adb("emu", "sensor", "set", "light", "80")
 
 # ---- First start: terms ----
@@ -198,6 +198,9 @@ time.sleep(3)
 sh("input keyevent 26")
 time.sleep(6)
 top = sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
+for l in adb("logcat", "-d", "-b", "all").splitlines()[-3000:]:
+    if re.search(r"(?i)full.?screen|FakeAod|InterruptState|VisualInterrupt|aod_launcher|wakefulness|Waking up|Going to sleep|PowerGroup|not allowed|BAL|Background activity", l):
+        print("SYS", l[:230])
 expect("the lyrics page opens when the screen turns off", "FakeAodActivity" in top)
 shot("09-lock-screen")
 time.sleep(7)
