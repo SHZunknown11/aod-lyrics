@@ -64,6 +64,7 @@ class NotificationDisplay(private val ctx: Context) {
         val np = LyricsState.nowPlaying ?: return clear()
         val (big, small) = lineTexts(np)
         val n = Notification.Builder(ctx, LYRICS_CHANNEL)
+            .setGroup("lyrics_line") // kept apart, or Android 16 bundles and silences them
             .setSmallIcon(R.drawable.ic_note)
             .setContentTitle(big)
             .setContentText(small)
@@ -194,6 +195,7 @@ class MediaTitleDisplay(private val ctx: Context, private val controller: () -> 
                 .build()
         )
         val n = Notification.Builder(ctx, LYRICS_CHANNEL)
+            .setGroup("lyrics_line") // kept apart, or Android 16 bundles and silences them
             .setSmallIcon(if (nav) R.drawable.ic_nav else R.drawable.ic_note)
             .setContentTitle(big)
             .setContentText(small)

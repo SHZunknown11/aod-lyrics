@@ -83,6 +83,7 @@ object NavReader {
             )
         ).build()
         val n = Notification.Builder(ctx, PROMPT_CHANNEL)
+            .setGroup("directions") // kept apart, or Android 16 bundles and silences them
             .setSmallIcon(R.drawable.ic_nav)
             .setContentTitle("Show directions on the lock screen?")
             .setContentText("A road map and the next turn, above your lyrics. Only for this trip, unless you choose Always.")
