@@ -72,9 +72,9 @@ $env:ANDROID_HOME = $Sdk
 $env:ANDROID_SDK_ROOT = $Sdk
 
 $needed = @('platform-tools', 'platforms;android-36', 'build-tools;35.0.0')
-$missing = $needed | Where-Object {
+$missing = @($needed | Where-Object {   # @() keeps a single item a list
     -not (Test-Path (Join-Path $Sdk ($_ -replace ';', '\')))
-}
+})
 if ($missing) {
     Write-Host "    accepting SDK licences"
     ("y`n" * 30) | & $sdkManager --sdk_root=$Sdk --licenses | Out-Null
