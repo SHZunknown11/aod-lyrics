@@ -97,7 +97,7 @@ def scroll_a_bit():
 
 def swipe_up(times=1):
     for _ in range(times):
-        sh(f"input swipe {W // 2} {H * 3 // 4} {W // 2} {H // 4} 250")
+        sh(f"input swipe {W // 2} {H * 6 // 10} {W // 2} {H * 2 // 10} 200")
 
 
 W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
@@ -106,6 +106,8 @@ sh("svc wifi disable; svc data disable; cmd connectivity airplane-mode enable; s
 sh("settings put system screen_off_timeout 600000; settings put secure doze_always_on 0")
 sh("settings put global sysui_demo_allowed 1; input keyevent 82")
 sh("logcat -c")
+adb("emu", "sensor", "set", "proximity", "10")   # not in a pocket
+adb("emu", "sensor", "set", "light", "80")
 
 # ---- First start: terms ----
 sh(f"am start -W -n {APP}/.MainActivity")
@@ -115,7 +117,7 @@ shot("01-terms")
 tap("Send feedback and app crash reports")
 n = find("Agree and continue", exact=True)
 expect("agree waits for the end of the terms", n is not None and n.get("enabled") == "false")
-swipe_up(45)
+swipe_up(70)
 time.sleep(1)
 n = find("Agree and continue", exact=True)
 expect("agree works at the end", n is not None and n.get("enabled") == "true")
@@ -172,7 +174,7 @@ def current():
     return [n.get("text") for n in nodes() if (n.get("text") or "") in WORDS and n.get("text")]
 
 
-sh("am start -n dev.aodlyrics.demoplayer/.PlayerActivity --ei seek_ms 55000")
+sh("am start -n dev.aodlyrics.demoplayer/.PlayerActivity --ei seek_ms 68000 --ez paused true")
 time.sleep(2)
 sh(f"am start -n {APP}/.MainActivity")
 tap("Lyrics", exact=True)
@@ -180,13 +182,24 @@ time.sleep(2)
 expect("follows the song", find("Paper Lanterns") is not None and len(current()) > 3)
 shot("08-lyrics")
 
+tap("Sync by hand")
+time.sleep(1)
+shot("11-sync")
+sh("input keyevent 4")
+time.sleep(2)
+expect("back returns to the lyrics", find("Lyrics timing") is not None)
+tap("Later", exact=True)
+expect("timing can be moved", find("0.5 s later") is not None)
+tap("Reset", exact=True)
+
 # ---- The lock-screen page ----
+sh("am start -n dev.aodlyrics.demoplayer/.PlayerActivity --ei seek_ms 60000")
+time.sleep(3)
 sh("input keyevent 26")
 time.sleep(6)
 top = sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
 expect("the lyrics page opens when the screen turns off", "FakeAodActivity" in top)
 shot("09-lock-screen")
-a = sh("dumpsys activity top | grep -c FakeAodActivity")
 time.sleep(7)
 shot("10-lock-screen-later")
 sh("input keyevent 26")
@@ -195,12 +208,6 @@ sh("input keyevent 82")
 sh("wm dismiss-keyguard")
 sh(f"am start -n {APP}/.MainActivity")
 time.sleep(2)
-tap("Sync by hand")
-time.sleep(1)
-shot("11-sync")
-sh("input keyevent 4")
-time.sleep(1)
-expect("back returns to the lyrics", find("Lyrics timing") is not None)
 
 # ---- Largest text, and opening the app with nothing playing ----
 sh("settings put system font_scale 1.3")
@@ -215,6 +222,7 @@ expect("opening it with nothing playing shows what to do", find("Play a song", e
 shot("13-nothing-playing")
 sh("settings put system font_scale 1.0")
 
+print(adb("logcat", "-d", "-s", "AodLyrics:*")[-6000:])
 crash = [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if APP in l]
 expect("no crashes", not crash)
 print("\n".join(crash[:40]))

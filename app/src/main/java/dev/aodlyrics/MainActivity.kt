@@ -423,10 +423,12 @@ class MainActivity : Activity() {
         val engine = LyricsListenerService.engine
         if (np != null && engine != null) {
             val pos = engine.positionMs()
-            positionText.text = (if (LyricsState.isPlaying) "" else "Paused  ·  ") + "${fmt(pos)} / ${fmt(np.durationMs)}"
+            // Only when it changed: a paused song shouldn't redraw every second.
+            val now = (if (LyricsState.isPlaying) "" else "Paused  ·  ") + "${fmt(pos)} / ${fmt(np.durationMs)}"
+            if (now != positionText.text.toString()) positionText.text = now
             progressBar.progress = if (np.durationMs > 0) (pos * 1000 / np.durationMs).toInt() else 0
         } else {
-            positionText.text = ""
+            if (positionText.text.isNotEmpty()) positionText.text = ""
             progressBar.progress = 0
         }
     }
