@@ -19,3 +19,6 @@ tools/commands.txt
 
 # Hand-off file for pushing from the laptop
 tools/aod-lyrics.bundle
+
+# Backend libraries (npm install brings them back)
+node_modules/

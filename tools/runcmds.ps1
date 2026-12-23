@@ -6,6 +6,12 @@ $Logs = Join-Path $Root 'logs'
 $out  = Join-Path $Logs 'cmd-output.txt'
 "RUNNING" | Set-Content (Join-Path $Logs 'cmd-status.txt')
 "" | Set-Content $out
+# Start the phone bridge on its own first. Started by a command below, it would keep that command's
+# output open and the helper would wait for ever.
+if (Test-Path $adb) {
+    $bridge = Start-Process $adb 'start-server' -WindowStyle Hidden -PassThru
+    [void]$bridge.WaitForExit(15000)
+}
 foreach ($line in Get-Content (Join-Path $PSScriptRoot 'commands.txt')) {
     $line = $line.Trim()
     if (-not $line -or $line.StartsWith('#')) { continue }
