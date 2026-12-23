@@ -198,9 +198,10 @@ time.sleep(3)
 sh("input keyevent 26")
 time.sleep(6)
 top = sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
-for l in adb("logcat", "-d", "-b", "all").splitlines()[-3000:]:
-    if re.search(r"(?i)full.?screen|FakeAod|InterruptState|VisualInterrupt|aod_launcher|wakefulness|Waking up|Going to sleep|PowerGroup|not allowed|BAL|Background activity", l):
-        print("SYS", l[:230])
+if SDK >= 34:
+    for l in sh("dumpsys activity service com.android.systemui/.SystemUIService NotifInterruptLog NotifHeadsUpLog").splitlines():
+        if "aodlyrics" in l or "FSI" in l or "ull" in l[:200] and "ntent" in l:
+            print("SYS", l[:230])
 expect("the lyrics page opens when the screen turns off", "FakeAodActivity" in top)
 shot("09-lock-screen")
 time.sleep(7)

@@ -128,6 +128,7 @@ class FakeAodActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        lockedAtStart = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != false
         showWhenLocked(true)
         window.setWindowAnimations(0)
         if (alwaysOn) {
@@ -732,8 +733,14 @@ class FakeAodActivity : Activity() {
     }
 
     private val unlockReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) = finish()
+        override fun onReceive(c: Context, i: Intent) {
+            // Phones with no lock screen say "unlocked" as soon as this page wakes the screen.
+            if (alwaysOn && !lockedAtStart && SystemClock.elapsedRealtime() - createdAt < 3000) return
+            finish()
+        }
     }
+    private val createdAt = SystemClock.elapsedRealtime()
+    private var lockedAtStart = true
 
     // Pocket detection: if the proximity sensor stays covered, close so the screen can sleep.
     private var sensorManager: SensorManager? = null
