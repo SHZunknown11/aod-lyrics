@@ -14,8 +14,7 @@ Android 8.0 or newer, any brand · Kotlin · no third-party libraries · tested 
 
 **iPhone:** download `AodLyrics-iOS-unsigned.ipa` from the
 [latest release](https://github.com/SHZunknown11/aod-lyrics/releases/latest) and install it with
-Sideloadly or AltStore. See [ios/README.md](ios/README.md) (Spotify and Apple Music; YouTube Music
-isn't possible on iPhone).
+Sideloadly or AltStore. See [ios/README.md](ios/README.md) (YouTube Music, Spotify and Apple Music).
 
 **Android:**
 
@@ -117,7 +116,7 @@ Cloudflare Worker with a Neon Postgres database). See [`backend/README.md`](back
 1. Connect the phone with USB debugging on.
 2. Double-click **`Build and install.bat`**. The first run downloads Java 17, the Android SDK
    tools and Gradle (~1 GB) into `%LOCALAPPDATA%\AodLyricsTools`, then builds, installs and opens the app.
-3. On the phone, open **Settings** in the app and tap each Setup button until it shows ✅.
+3. On the phone, open **Settings** in the app and follow the setup steps on the first screen.
 
 `Push to GitHub.bat` publishes the newest commits and version tags with your own git login.
 Other scripts: `Record phone log.bat` (app log to `logs\phone-log.txt`),
@@ -138,9 +137,15 @@ With Android Studio instead: File → Open this folder → Run.
   this project; keep a backup of that folder, and never add it to the repository.
 - Every push to `main` is built too; the APK is under the workflow run's artifacts.
 
+## Google Play
+
+`Build and install.bat` also makes `AodLyrics-PlayStore.aab`, the file to upload. See
+[store/how-to-publish.md](store/how-to-publish.md). It's the same app without the things Google Play
+doesn't allow (the `play` flavor in `app/build.gradle.kts`).
+
 ## Notes
 
 - Lyrics are fetched at runtime and never stored in this repository. They are copyrighted:
   check licensing before distributing the app.
-- The YouTube Music lyrics fallback uses an unofficial API against YouTube's terms. Remove it
-  before any public release.
+- The YouTube Music lyrics fallback uses an unofficial API against YouTube's terms. It's off by
+  default, and the Play Store version doesn't have it.

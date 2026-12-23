@@ -27,12 +27,26 @@ struct NowPlaying: Equatable {
     let positionMs: Int
     let positionAt: Date
     let isPlaying: Bool
-    /// "Spotify" or "Apple Music".
+    /// "Spotify", "Apple Music" or "YouTube Music".
     let source: String
 
     func currentPositionMs(at now: Date = Date()) -> Int {
         guard isPlaying else { return positionMs }
         return positionMs + Int(now.timeIntervalSince(positionAt) * 1000)
+    }
+
+    /// The same song still going as expected: nothing new to show.
+    func isSamePlayback(as o: NowPlaying, within ms: Int) -> Bool {
+        id == o.id && isPlaying == o.isPlaying && abs(durationMs - o.durationMs) < 1000 &&
+            abs(currentPositionMs(at: o.positionAt) - o.positionMs) < ms
+    }
+
+    /// Still "playing" well past the end: the player has stopped telling us.
+    var hasRunOut: Bool { isPlaying && durationMs > 0 && currentPositionMs() > durationMs + 10_000 }
+
+    func stopped() -> NowPlaying {
+        NowPlaying(id: id, title: title, artist: artist, album: album, durationMs: durationMs,
+                   positionMs: durationMs, positionAt: Date(), isPlaying: false, source: source)
     }
 }
 

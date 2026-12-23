@@ -3,6 +3,39 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.1.0] - 2026-12-24
+### Added
+- A Play Store version (`play`), next to the GitHub one. It targets Android 16 and leaves out what
+  Google Play doesn't allow: updating itself, sending the location to the developer, the unofficial
+  YouTube lyrics option and the permissions for the battery question and the phone's own AOD.
+- Guided setup: one step at a time, in plain words, straight to the right Android setting.
+- `store/`: the Play Store listing, pictures, answers to Google's forms and how to publish.
+- Tests that run the app on Android 9 and 16 emulators (`tools/screens.py`).
+### Fixed
+- The lock-screen page never opened on Android 16 phones that bundle notifications (Pixel and
+  others), because Android had silenced the notification that opens it.
+- The page closed at once on phones without a lock screen, and on older Android versions.
+- Opening the app with nothing playing often showed an empty page.
+- Opening the app in the middle of a song didn't scroll to the current line.
+### Changed
+- Settings are grouped by what they're for, buttons are bigger, and lines change smoothly.
+- The app now opens on the lyrics, not on Settings.
+
+## iPhone 1.1.0 - 2026-12-24
+### Added
+- YouTube Music: its website plays inside the app and the lyrics follow it.
+- Spotify: sign in once and it lasts about 6 months (it was about an hour). It also follows Spotify
+  on your other devices, and there's a step-by-step setup.
+### Fixed
+- With no internet the app said "No lyrics found" and gave up. It now says so and tries again.
+- "Allow Apple Music" did nothing after it had been refused once. It now opens iPhone's Settings.
+- Lock-screen lyrics froze after a phone call.
+- Lyrics stayed on the last line for ever when the player stopped answering.
+- Different Apple Music songs could share the same lyrics.
+- Settings opened dimmed, and the page didn't dim again after coming back to the app.
+- The timing number in Settings didn't change while paused.
+- More songs are found when the artist is written differently.
+
 ## iPhone 1.0.2 - 2026-12-23
 ### Fixed
 - "Earlier" and "Later" under "Timing for this song" did the opposite of what they say.

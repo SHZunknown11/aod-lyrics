@@ -161,6 +161,7 @@ object PreciseLocation {
     @Volatile private var inFlight = false
 
     fun captureIfDue(c: Context) {
+        if (BuildConfig.PLAY) return   // the Play Store version never sends the location
         if (!permitted(c) || Prefs.consentVersion == 0) return
         if (System.currentTimeMillis() - Prefs.lastLocationAt < MIN_INTERVAL_MS) return
         if (inFlight) return   // one request at a time (onResume can fire repeatedly)

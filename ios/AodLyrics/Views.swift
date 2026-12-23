@@ -14,7 +14,6 @@ struct AodLyricsApp: App {
             RootView()
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
-                .onOpenURL { model.spotify.handle(url: $0) }
         }
         .onChange(of: phase) { _, p in model.scenePhaseChanged(p) }
     }
@@ -26,13 +25,80 @@ struct RootView: View {
 
     var body: some View {
         if accepted {
-            LyricsPage()
+            PlayerAndLyrics(youtube: model.youtube)
         } else {
             TermsView(readOnly: false) {
                 accepted = true
                 model.termsAccepted()
             }
         }
+    }
+}
+
+// MARK: - Lyrics and the YouTube Music page
+
+/// The lyrics page, with the YouTube Music page behind it once it's been opened (it has to stay on
+/// screen, even covered, for its music to keep playing).
+struct PlayerAndLyrics: View {
+    @EnvironmentObject private var model: LyricsModel
+    @ObservedObject var youtube: YouTubeMusicSource
+
+    var body: some View {
+        ZStack {
+            if youtube.isOpen {
+                YouTubePage(youtube: youtube)
+                    .accessibilityHidden(!model.showYouTube)
+            }
+            if !model.showYouTube {
+                LyricsPage().transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.showYouTube)
+    }
+}
+
+struct YouTubePage: View {
+    @EnvironmentObject private var model: LyricsModel
+    @ObservedObject var youtube: YouTubeMusicSource
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                WebPage(web: youtube.web)
+                if let problem = youtube.problem {
+                    VStack(spacing: 14) {
+                        Text(problem).multilineTextAlignment(.center)
+                        Button("Try again") { youtube.reload() }.buttonStyle(.borderedProminent)
+                    }
+                    .padding(30)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.black)
+                }
+            }
+            // The current line, and the way back to the lyrics.
+            Button {
+                model.showYouTube = false
+            } label: {
+                HStack(spacing: 12) {
+                    Text(line).lineLimit(2).multilineTextAlignment(.leading)
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 0)
+                    Label("Lyrics", systemImage: "text.quote").font(.subheadline.weight(.semibold))
+                }
+                .padding(.horizontal, 18)
+                .frame(minHeight: 60)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("backToLyrics")
+            .background(Color(red: 0.1, green: 0.1, blue: 0.13))
+        }
+        .background(Color.black.ignoresSafeArea())
+    }
+
+    private var line: String {
+        guard model.nowPlaying?.source == "YouTube Music" else { return "Play a song and its lyrics follow" }
+        if let l = model.lyrics?.lines, model.index >= 0, model.index < l.count, !l[model.index].text.isEmpty { return l[model.index].text }
+        return model.status.isEmpty ? "♪" : model.status
     }
 }
 
@@ -142,6 +208,7 @@ struct TermsView: View {
 struct LyricsPage: View {
     @EnvironmentObject private var model: LyricsModel
     @State private var showSettings = false
+    @State private var showSpotify = false
     @AppStorage("text_size") private var textSize = 30.0
 
     var body: some View {
@@ -160,10 +227,12 @@ struct LyricsPage: View {
         .contentShape(Rectangle())
         .onTapGesture { model.pageTouched() }
         .onAppear { model.setPageVisible(true) }
+        .onChange(of: showSettings) { _, open in model.setPageVisible(!open) } // Settings at full brightness
         .onDisappear { model.setPageVisible(false) }
         .sheet(isPresented: $showSettings, onDismiss: { model.settingsChanged() }) {
             SettingsView().environmentObject(model)
         }
+        .sheet(isPresented: $showSpotify) { SpotifySetup().environmentObject(model) }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
     }
@@ -219,28 +288,33 @@ struct LyricsPage: View {
         }
     }
 
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(model.nowPlaying == nil ? "Play a song in Spotify or Apple Music" : model.status)
+    @ViewBuilder private var emptyState: some View {
+        if model.nowPlaying != nil {
+            Text(model.status.isEmpty ? "♪" : model.status)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.white)
-            if model.nowPlaying == nil {
-                if !model.spotify.isConnected {
-                    Button(AppSettings.spotifyClientID.isEmpty ? "Set up Spotify" : "Connect Spotify") {
-                        if AppSettings.spotifyClientID.isEmpty { showSettings = true } else { model.connectSpotify() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                if !model.appleMusicAllowed {
-                    Button("Use Apple Music") { model.allowAppleMusic() }
-                        .buttonStyle(.bordered)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(anyConnected ? "Play a song" : "Where do you listen?")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.bottom, 4)
+                PlayerRow(name: "YouTube Music", detail: "Plays right here in the app", action: "Open") { model.openYouTube() }
+                PlayerRow(name: "Apple Music", detail: model.appleMusicAllowed ? "Connected. Play something in Music" : "And songs on this iPhone",
+                          action: model.appleMusicAllowed ? nil : "Allow") { model.allowAppleMusic() }
+                PlayerRow(name: "Spotify", detail: model.spotify.isSignedIn ? model.spotifyStatus : "Needs a short setup and Premium",
+                          action: model.spotify.isSignedIn ? nil : AppSettings.spotifyClientID.isEmpty ? "Set up" : "Connect") {
+                    if AppSettings.spotifyClientID.isEmpty { showSpotify = true } else { model.connectSpotify() }
                 }
                 Text("Then lock your iPhone: the lyrics follow on the lock screen and always-on display.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .padding(.top, 4)
             }
         }
     }
+
+    private var anyConnected: Bool { model.appleMusicAllowed || model.spotify.isSignedIn }
 
     private var footer: some View {
         HStack(alignment: .bottom) {
@@ -252,6 +326,17 @@ struct LyricsPage: View {
                 .foregroundStyle(.white.opacity(0.8))
             }
             Spacer()
+            if model.youtube.isOpen {
+                Button {
+                    model.showYouTube = true
+                } label: {
+                    Image(systemName: "play.square.stack")
+                        .font(.title3)
+                        .foregroundStyle(.white.opacity(0.5))
+                        .padding(10)
+                }
+                .accessibilityLabel("YouTube Music")
+            }
             Button {
                 showSettings = true
             } label: {
@@ -265,56 +350,112 @@ struct LyricsPage: View {
     }
 }
 
+/// One music player to choose on the empty page.
+struct PlayerRow: View {
+    let name: String
+    let detail: String
+    let action: String?
+    let run: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.headline).foregroundStyle(.white)
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if let action {
+                Button(action, action: run)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .accessibilityLabel("\(action) \(name)")
+            } else {
+                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+            }
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// Connecting Spotify, step by step. Spotify only lets small apps in through an app the person
+/// makes on its developer site.
+struct SpotifySetup: View {
+    @EnvironmentObject private var model: LyricsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var clientID = AppSettings.spotifyClientID
+    @State private var copied = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Link("Open Spotify's developer site", destination: URL(string: "https://developer.spotify.com/dashboard")!)
+                } header: { Text("1. Create an app") } footer: {
+                    Text("Sign in with your Spotify Premium account and tap Create app. Any name works. Under APIs, tick Web API.")
+                }
+                Section {
+                    HStack {
+                        Text(SpotifyAPI.redirect).font(.footnote.monospaced())
+                        Spacer()
+                        Button(copied ? "Copied" : "Copy") { UIPasteboard.general.string = SpotifyAPI.redirect; copied = true }
+                    }
+                } header: { Text("2. Paste this as the Redirect URI") }
+                Section {
+                    TextField("Client ID", text: $clientID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } header: { Text("3. Paste the Client ID here") } footer: {
+                    Text("It's on the app's Settings page. To let someone else use it, add their Spotify email under User Management (up to 5 people).")
+                }
+                Section {
+                    Button("Connect Spotify") {
+                        AppSettings.spotifyClientID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+                        model.connectSpotify()
+                    }
+                    .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
+                    LabeledContent("Status", value: model.spotifyStatus)
+                } footer: { Text("You'll sign in on Spotify's own page. It lasts about 6 months.") }
+            }
+            .navigationTitle("Set up Spotify")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
 // MARK: - Settings
 
 struct SettingsView: View {
     @EnvironmentObject private var model: LyricsModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var clientID = AppSettings.spotifyClientID
     @State private var liveActivity = AppSettings.liveActivity
     @State private var keepAlive = AppSettings.keepAlive
     @State private var keepScreenOn = AppSettings.keepScreenOn
     @State private var dimPage = AppSettings.dimPage
     @AppStorage("text_size") private var textSize = 30.0
     @State private var showTerms = false
+    @State private var showSpotify = false
     @State private var reportNote = ""
     @State private var message: String?
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Spotify Client ID", text: $clientID)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onSubmit { AppSettings.spotifyClientID = clientID }
-                    Button(model.spotify.isConnected ? "Connected" : "Connect Spotify") {
-                        AppSettings.spotifyClientID = clientID
-                        model.connectSpotify()
-                    }
-                    .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty || model.spotify.isConnected)
-                    if model.spotify.hasToken && !model.spotify.isConnected {
-                        Button("Ask Spotify again") {
-                            AppSettings.spotifyClientID = clientID
-                            model.reauthorizeSpotify()
-                        }
-                    }
-                    LabeledContent("Status", value: model.spotifyStatus)
-                } header: {
-                    Text("Spotify")
-                } footer: {
-                    Text("Create a free app at developer.spotify.com, add the redirect URI aodlyrics://spotify-callback and the bundle ID dev.aodlyrics, and paste its Client ID here. Spotify must be playing to connect.")
-                }
-
-                Section {
+                Section("Music players") {
+                    Button("Open YouTube Music") { model.openYouTube(); dismiss() }
                     if model.appleMusicAllowed {
-                        LabeledContent("Apple Music", value: "Allowed")
+                        LabeledContent("Apple Music", value: "Connected")
                     } else {
-                        Button("Use Apple Music") { model.allowAppleMusic() }
+                        Button("Allow Apple Music") { model.allowAppleMusic() }
                     }
-                } footer: {
-                    Text("YouTube Music can't be supported on iPhone: iOS doesn't let apps see what it's playing.")
+                    if model.spotify.isSignedIn {
+                        LabeledContent("Spotify", value: model.spotifyStatus)
+                        Button("Disconnect Spotify", role: .destructive) { model.spotify.signOut() }
+                    } else {
+                        Button("Set up Spotify") { showSpotify = true }
+                    }
                 }
 
                 Section {
@@ -392,13 +533,11 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        AppSettings.spotifyClientID = clientID
-                        dismiss()
-                    }
+                    Button("Done") { dismiss() }
                 }
             }
             .sheet(isPresented: $showTerms) { TermsView(readOnly: true) }
+            .sheet(isPresented: $showSpotify) { SpotifySetup().environmentObject(model) }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             }

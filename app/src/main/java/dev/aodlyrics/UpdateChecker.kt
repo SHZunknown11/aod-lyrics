@@ -31,6 +31,7 @@ object UpdateChecker {
 
     /** A newer version to offer, or null. A skipped version isn't offered again unless required. */
     fun available(context: Context): Update? {
+        if (BuildConfig.PLAY) return null   // the Play Store updates it
         val p = pending() ?: return null
         val code = p.optInt("latest_code")
         val mandatory = p.optBoolean("mandatory") || belowMinimum(context)

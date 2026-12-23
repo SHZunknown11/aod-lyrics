@@ -17,14 +17,32 @@ val signingProps = rootProject.file("../AodLyrics-signing/keystore.properties").
 
 android {
     namespace = "dev.aodlyrics"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "dev.aodlyrics"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = versionProps.getProperty("VERSION_CODE").toInt()
         versionName = versionProps.getProperty("VERSION_NAME")
+    }
+
+    buildFeatures { buildConfig = true }
+
+    // The same app for two places. "github" is the direct download with everything in it. "play" is
+    // for the Play Store, whose rules don't allow some of it: downloading its own updates, sending
+    // the location to the developer, YouTube's private lyrics API, and two special permissions.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            isDefault = true
+            buildConfigField("boolean", "PLAY", "false")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "PLAY", "true")
+        }
     }
 
     signingConfigs {

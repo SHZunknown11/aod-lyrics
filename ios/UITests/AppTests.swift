@@ -97,7 +97,7 @@ final class AppTests: XCTestCase {
     func test4NothingPlayingAndUntimed() {
         launch("none")
         acceptTerms()
-        XCTAssertTrue(app.buttons["Set up Spotify"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Set up Spotify"].waitForExistence(timeout: 10) && app.buttons["Open YouTube Music"].exists && app.buttons["Allow Apple Music"].exists)
         shot("07-nothing-playing")
         app.terminate()
         launch("untimed", reset: false)
@@ -182,6 +182,79 @@ final class AppTests: XCTestCase {
             print("LOCKSCREEN shown \(shown) expected \(expected)")
             XCTAssertEqual(shown, expected, accuracy: 1, "The lock screen isn't in time with the song")
         }
+    }
+
+    /// Signed in to a pretend Spotify whose hour-long key has just run out: it must renew by itself.
+    func test9Spotify() {
+        launch("spotify")
+        acceptTerms()
+        let first = nextLine(after: "", timeout: 20)
+        _ = nextLine(after: first, timeout: 15)
+        XCTAssertTrue(app.staticTexts["Placeholder Artist  ·  Spotify"].exists)
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["Disconnect Spotify"].waitForExistence(timeout: 10))
+        sleep(2)
+        shot("13-spotify-connected")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Connected' OR value CONTAINS 'Connected'")).firstMatch.exists)
+        app.buttons["Disconnect Spotify"].tap()
+        app.buttons["Set up Spotify"].tap()
+        XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
+        shot("14-spotify-setup")
+    }
+
+    /// A page that behaves like music.youtube.com: play, follow, pause, go back and forth.
+    func testAYouTubeMusic() {
+        launch("youtube")
+        acceptTerms()
+        app.buttons["Open YouTube Music"].tap()
+        let play = app.webViews.buttons["Play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 30))
+        play.tap()
+        let bar = app.buttons["backToLyrics"]
+        let moving = NSPredicate(format: "label CONTAINS 'Placeholder line number'")
+        expectation(for: moving, evaluatedWith: bar)
+        waitForExpectations(timeout: 20)
+        shot("15-youtube-player")
+        bar.tap()
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        let first = nextLine(after: "", timeout: 10)
+        _ = nextLine(after: first, timeout: 15) // the covered page keeps playing
+        shot("16-youtube-lyrics")
+        app.buttons["YouTube Music"].tap()
+        app.webViews.buttons["Pause"].tap()
+        sleep(2)
+        let still = bar.label
+        sleep(7)
+        XCTAssertEqual(still, bar.label, "Paused, so the line must stay")
+    }
+
+    /// The real website. It must open; whether a song then plays depends on YouTube, so that part is
+    /// only shown in the pictures and the log.
+    func testBRealYouTubeMusic() {
+        launch("youtubeReal")
+        acceptTerms()
+        app.buttons["Open YouTube Music"].tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
+        sleep(20)
+        shot("17-real-youtube-music")
+        XCTAssertFalse(app.buttons["Try again"].exists)
+        let page = app.webViews.firstMatch, bar = app.buttons["backToLyrics"]
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.76)).tap() // the first song in a list
+        for i in 1...4 {
+            sleep(12)
+            print("REALYT \(i * 12) s: \(bar.label)")
+        }
+        shot("19-real-song-player")
+        bar.tap()
+        sleep(3)
+        shot("20-real-song-lyrics")
+    }
+
+    func testCNoInternet() {
+        launch("offline")
+        acceptTerms()
+        XCTAssertTrue(app.staticTexts["Can't reach the lyrics server. Trying again…"].waitForExistence(timeout: 20))
+        shot("18-offline")
     }
 
     private func number(_ label: String) -> Int {

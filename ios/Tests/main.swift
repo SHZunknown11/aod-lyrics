@@ -8,6 +8,7 @@ final class FakeLrclib: URLProtocol {
     static var exact: String?
     static var found: [String] = []
     static var offline = false
+    static var asked: [String] = []
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -17,6 +18,7 @@ final class FakeLrclib: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
+        Self.asked.append(request.url!.absoluteString)
         let search = request.url!.path.hasSuffix("/search")
         let body = search ? "[" + Self.found.joined(separator: ",") + "]" : Self.exact
         let r = HTTPURLResponse(url: request.url!, statusCode: body == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!
@@ -68,24 +70,60 @@ let bad = entry(squeezed, plain: "plain words"), good = entry(normal, plain: "go
 
 FakeLrclib.exact = bad
 FakeLrclib.found = [bad, good]
-var l = await Lrclib.find(song())
+var l = try? await Lrclib.find(song())
 check("bad exact match moves on to the next good entry", l?.lines.count == 40 && l?.lines.first?.timeMs == 13_480)
 
 FakeLrclib.found = [bad]
-l = await Lrclib.find(song())
+l = try? await Lrclib.find(song())
 check("only bad entries give plain lyrics", l?.isSynced == false && l?.plain == "plain words")
 
 let np = song()
 Lrclib.Cache.save(np.id, Lyrics(lines: squeezed, plain: "saved words", source: "LRCLIB"))
 FakeLrclib.offline = true
-l = await Lrclib.find(np)
+l = try? await Lrclib.find(np)
 check("bad saved copy offline shows its words", l?.isSynced == false && l?.plain == "saved words")
 FakeLrclib.offline = false
 FakeLrclib.found = [good]
-l = await Lrclib.find(np)
+l = try? await Lrclib.find(np)
 check("bad saved copy is fetched again", l?.lines.count == 40)
 FakeLrclib.offline = true
-l = await Lrclib.find(np)
+l = try? await Lrclib.find(np)
 check("good saved copy is kept", l?.lines.count == 40)
+
+var threw = false
+do { _ = try await Lrclib.find(song()) } catch is Lrclib.Unreachable { threw = true }
+check("no internet isn't the same as no lyrics", threw)
+FakeLrclib.offline = false
+FakeLrclib.exact = nil
+FakeLrclib.found = []
+let nothing = try await Lrclib.find(song())
+check("a song LRCLIB doesn't have gives nothing", nothing == nil)
+FakeLrclib.asked = []
+_ = try await Lrclib.find(NowPlaying(id: "check:plus", title: "Song", artist: "One + Two", album: "", durationMs: 200_000,
+                                     positionMs: 0, positionAt: Date(), isPlaying: true, source: "Spotify"))
+check("a plus sign in a name stays a plus", FakeLrclib.asked.allSatisfy { !$0.contains("+") } && FakeLrclib.asked.contains { $0.contains("%2B") })
+
+// Spotify (SpotifyAPI.swift). The first check is the example in the PKCE standard, RFC 7636.
+check("sign-in proof", SpotifyAPI.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+let back = { (q: String) in URL(string: "aodlyrics://spotify-callback?" + q)! }
+check("sign-in answer", (try? SpotifyAPI.code(from: back("code=abc&state=s"), state: "s")) == "abc")
+check("someone else's answer is refused", (try? SpotifyAPI.code(from: back("code=abc&state=x"), state: "s")) == nil)
+
+func playing(_ extra: [String: Any]) -> NowPlaying? {
+    var o: [String: Any] = ["is_playing": true, "progress_ms": 10_000, "currently_playing_type": "track",
+                            "item": ["name": "Song", "uri": "spotify:track:1", "duration_ms": 200_000,
+                                     "artists": [["name": "A"], ["name": "B"]], "album": ["name": "C"]] as [String: Any]]
+    o.merge(extra) { $1 }
+    return SpotifyAPI.parse(try! JSONSerialization.data(withJSONObject: o), at: Date(), delay: 0.2)
+}
+let s = playing([:])
+check("Spotify song", s?.title == "Song" && s?.artist == "A, B" && s?.positionMs == 10_200 && s?.isPlaying == true)
+check("Spotify paused", playing(["is_playing": false])?.positionMs == 10_000)
+check("Spotify podcast is skipped", playing(["currently_playing_type": "episode"]) == nil)
+check("Spotify private session is skipped", playing(["item": NSNull()]) == nil)
+check("same playback a moment later is not news", s!.isSamePlayback(as: s!, within: 100))
+let old = NowPlaying(id: "x", title: "t", artist: "a", album: "", durationMs: 200_000, positionMs: 195_000,
+                     positionAt: Date().addingTimeInterval(-20), isPlaying: true, source: "Spotify")
+check("a player that went quiet has run out", old.hasRunOut && !s!.hasRunOut && !old.stopped().isPlaying)
 
 exit(failures == 0 ? 0 : 1)

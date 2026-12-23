@@ -100,7 +100,7 @@ object Api {
         val res = call("/v1/consent", "POST", JSONObject().apply {
             put("consent_version", Prefs.consentVersion)
             put("diagnostics", Prefs.diagnosticsOptIn)
-            put("location", hasLocation(context))
+            put("location", !BuildConfig.PLAY && hasLocation(context))
             put("account", false)
         }) ?: return false
         if (res.optBoolean("ok")) Prefs.consentDirty = false
@@ -143,6 +143,7 @@ object Api {
 
     /** More about the phone, for the developer's install list (disclosed in the terms). */
     fun deviceExtra(context: Context): JSONObject = JSONObject().apply {
+        put("store", if (BuildConfig.PLAY) "play" else "github")
         put("build", Build.DISPLAY)
         put("brand", Build.BRAND)
         put("device", Build.DEVICE)

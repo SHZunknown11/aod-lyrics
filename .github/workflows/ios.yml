@@ -36,10 +36,10 @@ jobs:
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
-      - name: Check broken lyric timings
+      - name: Check the lyrics and Spotify code
         working-directory: ios
         run: |
-          swiftc AodLyrics/Lyrics.swift AodLyrics/Lrclib.swift Tests/main.swift -o /tmp/lyrics-check
+          swiftc AodLyrics/Lyrics.swift AodLyrics/Lrclib.swift AodLyrics/SpotifyAPI.swift Tests/main.swift -o /tmp/lyrics-check
           /tmp/lyrics-check
 
       - name: Generate the Xcode project
@@ -117,10 +117,15 @@ jobs:
           xcrun simctl boot "$ID" || true
           xcrun simctl bootstatus "$ID"
           set +e
-          xcodebuild test -project AodLyrics.xcodeproj -scheme AodLyrics -destination "id=$ID" \
-            -derivedDataPath build -resultBundlePath result.xcresult > test.log 2>&1
-          status=$?
-          grep -E "error:|Test Case|LOCKSCREEN|Executed|TEST (SUCC|FAIL)" test.log
+          for try in 1 2 3 4; do
+            xcodebuild test -project AodLyrics.xcodeproj -scheme AodLyrics -destination "id=$ID" \
+              -derivedDataPath build -resultBundlePath result.xcresult > test.log 2>&1
+            status=$?
+            # A slow Mac can need a while before it lists the simulator it has just started.
+            grep -q "Unable to find a device" test.log || break
+            sleep 60
+          done
+          grep -E "error:|Test Case|LOCKSCREEN|REALYT|Executed|TEST (SUCC|FAIL)" test.log
           tail -5 test.log
           exit $status
 

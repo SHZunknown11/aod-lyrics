@@ -376,6 +376,9 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
         )
         // A "full-screen" notification is the only way Android lets us open a page in the background.
         val n = Notification.Builder(ctx, FULLSCREEN_CHANNEL)
+            // Its own group: Android 16 bundles an app's loose notifications and silences them, and a
+            // silent one isn't allowed to open the page.
+            .setGroup("lyrics_page")
             .setSmallIcon(R.drawable.ic_note)
             .setContentTitle(LyricsState.nowPlaying?.title ?: "Lyrics")
             .setContentText(LyricsState.currentLine.orEmpty())

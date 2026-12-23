@@ -96,7 +96,7 @@ class SyncJob : JobService() {
             ok = Telemetry.flush() && ok
             val stale = System.currentTimeMillis() - Prefs.lastConfigFetch > RemoteConfig.configPollHours * 3_600_000L
             if (stale) ok = Api.refreshConfig() && ok
-            if (RemoteConfig.flag("auto_update_check", true)) Api.checkUpdate(context)
+            if (!BuildConfig.PLAY && RemoteConfig.flag("auto_update_check", true)) Api.checkUpdate(context)
             Log.i(TAG, "Sync done (ok=$ok, config v${Prefs.configVersion})")
             schedule(context)   // re-tune the interval if the developer changed it
             return ok

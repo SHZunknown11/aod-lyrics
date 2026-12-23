@@ -187,10 +187,22 @@ final class LocationReporter: NSObject, CLLocationManagerDelegate {
 final class KeepAlive {
     private var player: AVAudioPlayer?
 
+    private var watching = false
+
     var isRunning: Bool { player?.isPlaying == true }
 
     func start() {
         guard !isRunning else { return }
+        if !watching {
+            watching = true
+            // A phone call or alarm stops it: carry on afterwards, or the lyrics would freeze.
+            NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+                guard let self, self.player != nil,
+                      (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.ended.rawValue
+                else { return }
+                self.start()
+            }
+        }
         do {
             let s = AVAudioSession.sharedInstance()
             try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
