@@ -5,7 +5,8 @@ import Foundation
 enum Lrclib {
     static let base = "https://lrclib.net/api"
 
-    private static let session: URLSession = {
+    /// The checks in ios/Tests replace it with made-up answers.
+    static var session: URLSession = {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 15
         c.httpAdditionalHeaders = ["User-Agent": "AOD Lyrics iOS (https://github.com/SHZunknown11/aod-lyrics)"]
@@ -19,11 +20,19 @@ enum Lrclib {
         let instrumental: Bool?
         let plainLyrics: String?
         let syncedLyrics: String?
+
+        /// The timed lines, or none if the timings are impossible: then the search goes on.
+        var timed: [LyricLine] {
+            let lines = LRC.parse(syncedLyrics ?? "")
+            return LRC.hasBrokenTiming(lines) ? [] : lines
+        }
     }
 
     /// Best lyrics for the song, preferring synced ones. nil = nothing found (or offline).
     static func find(_ np: NowPlaying) async -> Lyrics? {
-        if let saved = Cache.load(np.id) { return saved }
+        // A saved copy with impossible timings is fetched again.
+        let saved = Cache.load(np.id)
+        if let saved, !LRC.hasBrokenTiming(saved.lines) { return saved }
         let dur = Double(np.durationMs) / 1000
         let title = TitleCleaner.clean(np.title)
         let artist = TitleCleaner.primaryArtist(np.artist)
@@ -33,25 +42,29 @@ enum Lrclib {
         for (t, a) in [(np.title, np.artist), (title, artist)] {
             if let h = await get(title: t, artist: a, album: np.album, duration: dur) {
                 best = h
-                if h.syncedLyrics?.isEmpty == false { break }
+                if !h.timed.isEmpty { break }
             }
         }
         // 2. Search, closest length first.
-        if best?.syncedLyrics?.isEmpty != false {
+        if best?.timed.isEmpty != false {
             let hits = await search(title: title, artist: artist)
             let ranked = hits.sorted { lengthDiff($0, dur) < lengthDiff($1, dur) }
-            if let synced = ranked.first(where: { $0.syncedLyrics?.isEmpty == false && lengthDiff($0, dur) < 4 }) {
+            if let synced = ranked.first(where: { !$0.timed.isEmpty && lengthDiff($0, dur) < 4 }) {
                 best = synced
             } else if best == nil {
                 best = ranked.first(where: { lengthDiff($0, dur) < 4 })
             }
         }
-        guard let hit = best else { return nil }
+        guard let hit = best else {
+            // Offline or nothing better yet: keep the saved words, and look again next time.
+            guard let saved, !saved.plain.isEmpty else { return nil }
+            return Lyrics(lines: [], plain: saved.plain, source: saved.source)
+        }
         let lyrics: Lyrics
         if hit.instrumental == true {
             lyrics = Lyrics(lines: [], plain: "♪ Instrumental", source: "LRCLIB")
         } else {
-            lyrics = Lyrics(lines: LRC.parse(hit.syncedLyrics ?? ""), plain: hit.plainLyrics ?? "", source: "LRCLIB")
+            lyrics = Lyrics(lines: hit.timed, plain: hit.plainLyrics ?? "", source: "LRCLIB")
         }
         if !lyrics.isEmpty { Cache.save(np.id, lyrics) }
         return lyrics

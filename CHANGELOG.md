@@ -3,12 +3,13 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
-## [Unreleased]
+## [1.0.8] - 2026-12-23
 ### Fixed
 - Some songs jumped to the last line early on and stayed there, because the LRCLIB entry had all its
   lines squeezed into a few seconds. Entries with impossible timings are now skipped for the next
   good one, or shown with approximate timing if there is none. Bad copies already saved on the
   phone are fetched again; lyrics you synced yourself and timing offsets are left alone.
+- iPhone app (1.0.1): the same fix. If every version is broken it shows the lyrics as plain text.
 
 ## [1.0.7] - 2026-12-11
 ### Added

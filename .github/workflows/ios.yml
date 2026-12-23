@@ -23,6 +23,12 @@ jobs:
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
+      - name: Check broken lyric timings
+        working-directory: ios
+        run: |
+          swiftc AodLyrics/Lyrics.swift AodLyrics/Lrclib.swift Tests/main.swift -o /tmp/lyrics-check
+          /tmp/lyrics-check
+
       - name: Generate the Xcode project
         working-directory: ios
         run: |

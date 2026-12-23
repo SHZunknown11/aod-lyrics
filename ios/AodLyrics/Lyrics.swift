@@ -61,6 +61,14 @@ enum LRC {
         }
         return out.sorted { $0.timeMs < $1.timeMs }
     }
+
+    /// True for lyrics nobody could sing: 10 or more lines averaging under half a second each, like
+    /// a whole song squeezed into a few seconds. Same rule as the Android app (LrcParser.kt).
+    static func hasBrokenTiming(_ lines: [LyricLine]) -> Bool {
+        let sung = lines.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard sung.count >= 10 else { return false }
+        return sung[sung.count - 1].timeMs - sung[0].timeMs < (sung.count - 1) * 500
+    }
 }
 
 /// Turns player titles like "Song (Remastered 2011) [feat. X]" into a clean title for the search.
