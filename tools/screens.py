@@ -105,6 +105,16 @@ SDK = int(sh("getprop ro.build.version.sdk"))
 sh("svc wifi disable; svc data disable; cmd connectivity airplane-mode enable; settings put global airplane_mode_on 1")
 sh("settings put system screen_off_timeout 600000; settings put secure doze_always_on 0")
 sh("settings put global sysui_demo_allowed 1; input keyevent 82")
+sh("settings put secure immersive_mode_confirmations confirmed")   # Android's one-time "Viewing full screen" tip
+
+
+def tidy_status_bar():
+    for c in ("enter", "clock -e hhmm 2130", "battery -e level 100 -e plugged false", "notifications -e visible false",
+              "network -e airplane hide -e wifi show -e level 4 -e fully true"):
+        sh(f"am broadcast -a com.android.systemui.demo -e command {c}")
+
+
+tidy_status_bar()
 sh("logcat -c")
 print("proximity", adb("emu", "sensor", "set", "proximity", "10"), adb("emu", "sensor", "get", "proximity"))   # not in a pocket
 adb("emu", "sensor", "set", "light", "80")
@@ -180,6 +190,7 @@ sh(f"am start -n {APP}/.MainActivity")
 tap("Lyrics", exact=True)
 time.sleep(2)
 expect("follows the song", find("Paper Lanterns") is not None and len(current()) > 3)
+tidy_status_bar()
 shot("08-lyrics")
 
 tap("Sync by hand")

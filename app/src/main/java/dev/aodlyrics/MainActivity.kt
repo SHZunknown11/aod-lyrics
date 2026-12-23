@@ -406,9 +406,15 @@ class MainActivity : Activity() {
             fadeText(v, TEXT)
             v.typeface = Typeface.DEFAULT_BOLD
             if (android.os.SystemClock.uptimeMillis() - userScrolledAt > 4000) {
-                lyricsScroll.post {
-                    lyricsScroll.smoothScrollTo(0, (v.top - lyricsScroll.height / 3).coerceAtLeast(0))
-                }
+                fun go() = lyricsScroll.smoothScrollTo(0, (v.top - lyricsScroll.height / 3).coerceAtLeast(0))
+                // Just opened: the lines have no place yet, so go there as soon as they do.
+                if (v.isLaidOut && v.height > 0) lyricsScroll.post { go() }
+                else v.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                    override fun onLayoutChange(x: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                        v.removeOnLayoutChangeListener(this)
+                        lyricsScroll.post { go() }
+                    }
+                })
             }
         }
         highlighted = i
