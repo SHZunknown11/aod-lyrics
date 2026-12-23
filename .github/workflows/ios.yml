@@ -117,9 +117,14 @@ jobs:
           xcrun simctl boot "$ID" || true
           xcrun simctl bootstatus "$ID"
           set +e
-          xcodebuild test -project AodLyrics.xcodeproj -scheme AodLyrics -destination "id=$ID" \
-            -derivedDataPath build -resultBundlePath result.xcresult > test.log 2>&1
-          status=$?
+          for try in 1 2 3 4; do
+            xcodebuild test -project AodLyrics.xcodeproj -scheme AodLyrics -destination "id=$ID" \
+              -derivedDataPath build -resultBundlePath result.xcresult > test.log 2>&1
+            status=$?
+            # A slow Mac can need a while before it lists the simulator it has just started.
+            grep -q "Unable to find a device" test.log || break
+            sleep 60
+          done
           grep -E "error:|Test Case|LOCKSCREEN|REALYT|Executed|TEST (SUCC|FAIL)" test.log
           tail -5 test.log
           exit $status

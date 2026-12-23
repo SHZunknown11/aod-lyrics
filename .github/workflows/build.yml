@@ -38,7 +38,11 @@ jobs:
             SRC=download/AodLyrics.apk
             # Refuse to publish a leftover APK from an older version.
             AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
-            "$AAPT" dump badging "$SRC" | grep -q "versionName='$VERSION'" || { echo "download/AodLyrics.apk is not version $VERSION"; exit 1; }
+            if ! "$AAPT" dump badging "$SRC" | grep -q "versionName='$VERSION'"; then
+              echo "download/AodLyrics.apk is not version $VERSION"
+              case "$GITHUB_REF" in refs/tags/*) exit 1;; esac
+              SRC=app/build/outputs/apk/github/release/app-github-release.apk   # not a release: use this build
+            fi
           else
             SRC=app/build/outputs/apk/github/release/app-github-release.apk
           fi
