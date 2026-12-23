@@ -90,6 +90,11 @@ def expect(what, ok):
         shot("fail-" + re.sub(r"\W+", "-", what)[:50])
 
 
+def scroll_a_bit():
+    sh(f"input swipe {W // 2} {H * 6 // 10} {W // 2} {H * 35 // 100} 900")
+    time.sleep(1)
+
+
 def swipe_up(times=1):
     for _ in range(times):
         sh(f"input swipe {W // 2} {H * 3 // 4} {W // 2} {H // 4} 250")
@@ -108,13 +113,13 @@ time.sleep(3)
 expect("terms are shown first", find("Welcome to AOD Lyrics") is not None)
 shot("01-terms")
 tap("Send feedback and app crash reports")
-n = find("Agree and continue")
+n = find("Agree and continue", exact=True)
 expect("agree waits for the end of the terms", n is not None and n.get("enabled") == "false")
 swipe_up(45)
 time.sleep(1)
-n = find("Agree and continue")
+n = find("Agree and continue", exact=True)
 expect("agree works at the end", n is not None and n.get("enabled") == "true")
-tap("Agree and continue")
+tap("Agree and continue", exact=True)
 time.sleep(2)
 
 # ---- Setup ----
@@ -135,7 +140,7 @@ if SDK >= 34:
     sh(f"appops set {APP} USE_FULL_SCREEN_INTENT allow")
     time.sleep(2)
 expect("setup finishes by itself", find("Let's set up your lyrics") is None)
-expect("empty page says what to do", find("Play a song in YouTube Music or Spotify") is not None)
+expect("empty page says what to do", find("Play a song", exact=True) is not None)
 shot("04-ready")
 
 # ---- A song ----
@@ -149,11 +154,11 @@ sh(f"run-as {APP} mkdir -p files/lyrics; run-as {APP} cp /data/local/tmp/song.js
 tap("Settings", exact=True)
 expect("setup is ticked off in Settings", find("✓  See which song is playing") is not None)
 shot("05-settings-top")
-for _ in range(12):
+for _ in range(25):
     if find("Only follow YouTube Music and Spotify") is not None:
         break
-    swipe_up()
-    time.sleep(.6)
+    scroll_a_bit()
+scroll_a_bit()
 shot("06-settings-lyrics")
 tap("Only follow YouTube Music and Spotify")   # so it follows the pretend player
 expect("no unofficial lyrics option", find("unofficial") is None)
@@ -197,11 +202,17 @@ sh("input keyevent 4")
 time.sleep(1)
 expect("back returns to the lyrics", find("Lyrics timing") is not None)
 
-# ---- Turned sideways and largest text ----
+# ---- Largest text, and opening the app with nothing playing ----
 sh("settings put system font_scale 1.3")
 sh(f"am start -n {APP}/.MainActivity")
 time.sleep(3)
 shot("12-large-text")
+sh("am start -n dev.aodlyrics.demoplayer/.PlayerActivity --ez stop true")
+time.sleep(1)
+sh(f"am force-stop {APP}; am start -W -n {APP}/.MainActivity")
+time.sleep(4)
+expect("opening it with nothing playing shows what to do", find("Play a song", exact=True) is not None)
+shot("13-nothing-playing")
 sh("settings put system font_scale 1.0")
 
 crash = [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if APP in l]

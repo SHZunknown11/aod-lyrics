@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private lateinit var lyricsScroll: ScrollView
     private lateinit var lyricsBox: LinearLayout
     private var renderedLyrics: Lyrics? = null
+    private var renderedPage = ""
     private var lineViews: List<TextView> = emptyList()
     private var highlighted = -1
 
@@ -322,7 +323,7 @@ class MainActivity : Activity() {
         val np = LyricsState.nowPlaying
         val engine = LyricsListenerService.engine
         val ready = hasNotificationAccess()
-        songCard.visibility = if (ready) View.VISIBLE else View.GONE
+        songCard.visibility = if (ready && np != null) View.VISIBLE else View.GONE
         songButtons.visibility = if (ready && np != null) View.VISIBLE else View.GONE
         songTitle.text = np?.title ?: "Nothing playing"
         songArtist.text = when {
@@ -351,7 +352,9 @@ class MainActivity : Activity() {
         progressBar.progressTintList = android.content.res.ColorStateList.valueOf(LyricsState.accent)
 
         val lyrics = LyricsState.lyrics
-        if (lyrics !== renderedLyrics) rebuildLyrics(lyrics)
+        // The empty page has its own help text, so "nothing playing" and "allowed or not" count as changes too.
+        val page = "${np != null}$ready"
+        if (lyrics !== renderedLyrics || page != renderedPage) { renderedPage = page; rebuildLyrics(lyrics) }
         highlight(LyricsState.index)
         updatePosition()
     }
@@ -363,8 +366,10 @@ class MainActivity : Activity() {
         highlighted = -1
         if (lyrics == null) {
             if (LyricsState.nowPlaying == null && hasNotificationAccess()) {
-                lyricsBox.addView(label("Play a song in YouTube Music or Spotify and its lyrics appear here.\n\nThen lock your phone to see them on the lock screen.", 16f, DIM).apply {
-                    setPadding(dp(4), dp(16), dp(4), dp(8))
+                lyricsBox.addView(label("Play a song", 24f, TEXT, bold = true).apply { setPadding(dp(4), dp(24), dp(4), dp(6)) })
+                lyricsBox.addView(label("Its lyrics appear here, in time with the music. Then lock your phone to see them on the lock screen.", 16f, DIM).apply {
+                    setPadding(dp(4), 0, dp(4), dp(12))
+                    setLineSpacing(0f, 1.15f)
                 })
                 for ((name, pkg) in listOf("Open YouTube Music" to "com.google.android.apps.youtube.music", "Open Spotify" to "com.spotify.music")) {
                     val launch = packageManager.getLaunchIntentForPackage(pkg) ?: continue
@@ -737,7 +742,6 @@ class MainActivity : Activity() {
         if (!first) {
             android.transition.TransitionManager.beginDelayedTransition(lyricsPage)
             renderState()
-            if (LyricsState.nowPlaying == null) rebuildLyrics(null)
         }
     }
 
