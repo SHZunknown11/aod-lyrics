@@ -436,6 +436,7 @@ struct SettingsView: View {
     @State private var dimPage = AppSettings.dimPage
     @AppStorage("text_size") private var textSize = 30.0
     @State private var showTerms = false
+    @State private var showSpotify = false
     @State private var reportNote = ""
     @State private var message: String?
 
@@ -453,7 +454,7 @@ struct SettingsView: View {
                         LabeledContent("Spotify", value: model.spotifyStatus)
                         Button("Disconnect Spotify", role: .destructive) { model.spotify.signOut() }
                     } else {
-                        NavigationLink("Set up Spotify") { SpotifySetup() }
+                        Button("Set up Spotify") { showSpotify = true }
                     }
                 }
 
@@ -536,6 +537,7 @@ struct SettingsView: View {
                 }
             }
             .sheet(isPresented: $showTerms) { TermsView(readOnly: true) }
+            .sheet(isPresented: $showSpotify) { SpotifySetup().environmentObject(model) }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             }
