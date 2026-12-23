@@ -197,7 +197,7 @@ final class AppTests: XCTestCase {
         shot("13-spotify-connected")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Connected' OR value CONTAINS 'Connected'")).firstMatch.exists)
         app.buttons["Disconnect Spotify"].tap()
-        app.buttons["Set up Spotify"].tap()
+        app.buttons.matching(identifier: "Set up Spotify").allElementsBoundByIndex.last { $0.isHittable }?.tap() // the page behind has one too
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
         shot("14-spotify-setup")
     }
@@ -228,8 +228,8 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(still, bar.label, "Paused, so the line must stay")
     }
 
-    /// The real website. It must open; whether a song then plays depends on YouTube, so that part is
-    /// only shown in the pictures and the log.
+    /// The real website. It must open. Playing can't be checked here: YouTube asks GitHub's computers
+    /// to sign in to prove they aren't bots, so what happened is only in the pictures and the log.
     func testBRealYouTubeMusic() {
         launch("youtubeReal")
         acceptTerms()
@@ -239,10 +239,22 @@ final class AppTests: XCTestCase {
         shot("17-real-youtube-music")
         XCTAssertFalse(app.buttons["Try again"].exists)
         let page = app.webViews.firstMatch, bar = app.buttons["backToLyrics"]
-        page.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.76)).tap() // the first song in a list
-        for i in 1...4 {
+        // The page looks different every day, so try a few places until something plays.
+        func playing() -> Bool { "\(bar.value ?? "")".contains("playing=1") }
+        let spots: [(String, () -> XCUIElement?)] = [
+            ("Play all", { page.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'Play all'")).allElementsBoundByIndex.first { $0.isHittable } }),
+            ("Play", { page.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Play '")).allElementsBoundByIndex.first { $0.isHittable } }),
+        ]
+        for (name, find) in spots where !playing() {
+            let e = find()
+            print("REALYT tapping \(name): \(e?.label ?? "not there")")
+            e?.tap()
             sleep(12)
-            print("REALYT \(i * 12) s: \(bar.label)")
+        }
+        if !playing() { page.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.742)).tap() }
+        for i in 1...5 {
+            sleep(12)
+            print("REALYT \(i * 12) s: \(bar.label) | \(bar.value ?? "")")
         }
         shot("19-real-song-player")
         bar.tap()

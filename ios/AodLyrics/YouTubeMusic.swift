@@ -14,6 +14,11 @@ final class YouTubeMusicSource: NSObject, ObservableObject, WKScriptMessageHandl
     /// True once the person has opened it. The page then stays loaded so the music keeps playing.
     @Published private(set) var isOpen = false
     @Published private(set) var problem: String?
+    @Published private(set) var loading = false
+    #if DEBUG
+    /// The page's last message, for the simulator tests.
+    @Published private(set) var lastMessage = ""
+    #endif
 
     private(set) lazy var web: WKWebView = {
         let c = WKWebViewConfiguration()
@@ -73,6 +78,9 @@ final class YouTubeMusicSource: NSObject, ObservableObject, WKScriptMessageHandl
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == Self.home.host,
               let o = message.body as? [String: Any] else { return }
+        #if DEBUG
+        lastMessage = o.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        #endif
         let title = o["title"] as? String ?? "", artist = o["artist"] as? String ?? ""
         guard !title.isEmpty else {
             if nowPlaying != nil { nowPlaying = nil; onUpdate?() }
@@ -97,9 +105,17 @@ final class YouTubeMusicSource: NSObject, ObservableObject, WKScriptMessageHandl
 
     // MARK: The page
 
-    func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { problem = nil }
+    func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) {
+        problem = nil
+        loading = true
+    }
+
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { loading = false }
+
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { loading = false }
 
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+        loading = false
         if (e as NSError).code != NSURLErrorCancelled { problem = "Couldn't open YouTube Music. Check your internet." }
     }
 

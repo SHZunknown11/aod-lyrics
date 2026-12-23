@@ -65,6 +65,9 @@ struct YouTubePage: View {
         VStack(spacing: 0) {
             ZStack {
                 WebPage(web: youtube.web)
+                if youtube.loading {
+                    ProgressView("Opening YouTube Music…").tint(.white).allowsHitTesting(false)
+                }
                 if let problem = youtube.problem {
                     VStack(spacing: 14) {
                         Text(problem).multilineTextAlignment(.center)
@@ -90,6 +93,9 @@ struct YouTubePage: View {
                 .contentShape(Rectangle())
             }
             .accessibilityIdentifier("backToLyrics")
+            #if DEBUG
+            .accessibilityValue(youtube.lastMessage)
+            #endif
             .background(Color(red: 0.1, green: 0.1, blue: 0.13))
         }
         .background(Color.black.ignoresSafeArea())
