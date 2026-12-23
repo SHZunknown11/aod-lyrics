@@ -178,9 +178,10 @@ final class AppTests: XCTestCase {
             XCTAssertFalse(springboard.icons["Safari"].isHittable, "Should be on the lock screen")
             let lyric = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Placeholder line number'")).firstMatch
             XCTAssertTrue(lyric.waitForExistence(timeout: 10), "No lyrics on the lock screen")
-            let shown = number(lyric.label), expected = clock()
-            print("LOCKSCREEN shown \(shown) expected \(expected)")
-            XCTAssertEqual(shown, expected, accuracy: 1, "The lock screen isn't in time with the song")
+            // Reading the screen takes seconds on a slow Mac: the line must be one the song was on meanwhile.
+            let before = clock(), shown = number(lyric.label), after = clock()
+            print("LOCKSCREEN shown \(shown) expected \(before) to \(after)")
+            XCTAssertTrue((before - 1...after + 1).contains(shown), "The lock screen isn't in time with the song")
         }
     }
 
