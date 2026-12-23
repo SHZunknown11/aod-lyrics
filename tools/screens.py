@@ -205,7 +205,10 @@ tap("Reset", exact=True)
 
 # ---- The lock-screen page ----
 sh("am start -n dev.aodlyrics.demoplayer/.PlayerActivity --ei seek_ms 60000")
-time.sleep(3)
+time.sleep(1)
+sh(f"am start -n {APP}/.MainActivity")
+time.sleep(4)
+shot("14-playing")
 sh("input keyevent 26")
 time.sleep(6)
 top = sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
