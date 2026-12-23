@@ -5,6 +5,10 @@ struct AodLyricsApp: App {
     @StateObject private var model = LyricsModel()
     @Environment(\.scenePhase) private var phase
 
+    #if DEBUG
+    init() { Demo.prepare() }
+    #endif
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -102,6 +106,7 @@ struct TermsView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("reportsBox")
 
                 HStack(spacing: 10) {
                     Button("Decline") { showDecline = true }
@@ -190,6 +195,7 @@ struct LyricsPage: View {
                     .foregroundStyle(.white)
                     .lineLimit(4)
                     .minimumScaleFactor(0.6)
+                    .accessibilityIdentifier("currentLine")
                     .id(i)
                     .transition(.opacity)
                 ForEach(1...2, id: \.self) { k in

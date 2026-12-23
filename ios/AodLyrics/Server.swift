@@ -39,6 +39,9 @@ enum Api {
 
     @discardableResult
     private static func call(_ path: String, method: String = "POST", body: [String: Any]? = nil, auth: Bool = true) async -> [String: Any]? {
+        #if DEBUG
+        if Demo.on { return nil }
+        #endif
         guard let url = URL(string: base + path) else { return nil }
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = method
@@ -234,13 +237,14 @@ final class LiveLyrics {
     /// so `canStart` is false in the background; updates work either way.
     func show(_ state: LyricsActivityAttributes.ContentState, canStart: Bool) async {
         guard enabled, state != last else { return }
-        if let a = activity, a.activityState == .active {
+        // "Stale" only means the last update is old: it's still on the lock screen and can be updated.
+        if let a = activity, a.activityState == .active || a.activityState == .stale {
             last = state
             await a.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(15 * 60)))
             return
         }
         // Reuse one left over from before the app was closed.
-        if let existing = Activity<LyricsActivityAttributes>.activities.first(where: { $0.activityState == .active }) {
+        if let existing = Activity<LyricsActivityAttributes>.activities.first(where: { $0.activityState == .active || $0.activityState == .stale }) {
             activity = existing
             last = state
             await existing.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(15 * 60)))

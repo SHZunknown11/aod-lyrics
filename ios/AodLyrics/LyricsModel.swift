@@ -81,6 +81,9 @@ final class LyricsModel: ObservableObject {
         spotify.connect()
         location.captureIfDue()
         Task { await Api.checkIn() }
+        #if DEBUG
+        if Demo.on { sourcesChanged() }
+        #endif
         poll = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pollTick() }
         }
@@ -116,7 +119,10 @@ final class LyricsModel: ObservableObject {
     }
 
     private func sourcesChanged() {
-        let all = [spotify.nowPlaying, apple.nowPlaying].compactMap { $0 }
+        var all = [spotify.nowPlaying, apple.nowPlaying].compactMap { $0 }
+        #if DEBUG
+        if let demo = Demo.nowPlaying { all.append(demo) }
+        #endif
         let np = all.first(where: { $0.isPlaying }) ?? all.max(by: { $0.positionAt < $1.positionAt })
         let changed = np?.id != nowPlaying?.id
         nowPlaying = np
@@ -166,7 +172,7 @@ final class LyricsModel: ObservableObject {
             pushLive()
             return
         }
-        let pos = np.currentPositionMs() + AppSettings.offset(np.id)
+        let pos = np.currentPositionMs() - AppSettings.offset(np.id)
         let idx = lines.lastIndex(where: { $0.timeMs <= pos }) ?? -1
         if idx != index { index = idx }
         pushLive()

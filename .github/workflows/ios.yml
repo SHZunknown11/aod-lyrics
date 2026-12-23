@@ -15,12 +15,17 @@ on:
       release:
         description: Attach the app to this release (for example v1.0.8), or leave empty
         default: ''
+      test:
+        description: Run the app in the iPhone simulator instead of building it
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: ${{ !inputs.test }}
     runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
@@ -62,6 +67,9 @@ jobs:
         run: |
           APP=build/Build/Products/Release-iphoneos/AodLyrics.app
           test -d "$APP/PlugIns/AodLyricsWidget.appex"
+          # The simulator tests' pretend player must never ship.
+          if grep -q "demoSong" "$APP/AodLyrics"; then echo "Demo code in the release build"; exit 1; fi
+          /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist"
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -qry AodLyrics-iOS-unsigned.ipa Payload
@@ -81,3 +89,50 @@ jobs:
           # The Android job creates the release; wait for it.
           for i in $(seq 1 20); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 30; done
           gh release upload "$TAG" ios/AodLyrics-iOS-unsigned.ipa --clobber
+
+  # The app in the iPhone simulator: terms, lyrics, settings, lock screen (ios/UITests).
+  test:
+    if: ${{ inputs.test }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E "^--|iPhone"
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Run the app in the simulator
+        working-directory: ios
+        run: |
+          ID=$(xcrun simctl list devices available | grep "iPhone 17 Pro Max" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID"
+          set +e
+          xcodebuild test -project AodLyrics.xcodeproj -scheme AodLyrics -destination "id=$ID" \
+            -derivedDataPath build -resultBundlePath result.xcresult > test.log 2>&1
+          status=$?
+          grep -E "error:|Test Case|LOCKSCREEN|Executed|TEST (SUCC|FAIL)" test.log
+          tail -5 test.log
+          exit $status
+
+      - name: Collect the screenshots
+        if: always()
+        working-directory: ios
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path result.xcresult --output-path shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screenshots
+          path: ios/shots

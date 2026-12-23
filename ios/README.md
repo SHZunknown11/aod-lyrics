@@ -56,3 +56,9 @@ Pick your team under Signing for both targets (AodLyrics and AodLyricsWidget) an
 | `AodLyrics/Lrclib.swift`, `Lyrics.swift` | LRCLIB lookup, LRC parsing, title cleaning, cache |
 | `AodLyrics/Server.swift` | Developer server, location, background keep-alive, Live Activity |
 | `AodLyricsWidget/LyricsLiveActivity.swift` | Lock screen, always-on display, Dynamic Island |
+
+## Tests in the simulator
+Actions > iOS > Run workflow, tick **test**. It runs the app in an iPhone 17 Pro Max simulator with a
+pretend player (`AodLyrics/Demo.swift`, debug builds only, sends nothing to the server) and uploads the
+screenshots. On a Mac: `xcodegen generate`, then `xcodebuild test -scheme AodLyrics`. Real Spotify and
+Apple Music playback can only be tried on a real iPhone.

@@ -3,6 +3,14 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## iPhone 1.0.2 - 2026-12-23
+### Fixed
+- "Earlier" and "Later" under "Timing for this song" did the opposite of what they say.
+- Lock-screen lyrics that iOS had marked as old could stop updating instead of carrying on.
+### Added
+- Tests that run the iPhone app in the simulator: terms, lyrics, timing, pause, settings and the
+  lock screen (`ios/UITests`; Actions > iOS > Run workflow > test).
+
 ## [1.0.8] - 2026-12-23
 ### Fixed
 - Some songs jumped to the last line early on and stayed there, because the LRCLIB entry had all its

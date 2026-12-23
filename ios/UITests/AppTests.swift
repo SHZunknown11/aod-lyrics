@@ -1,0 +1,199 @@
+import XCTest
+
+/// Walks through the app in the simulator like a person would, with a pretend player (Demo.swift).
+final class AppTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch(_ song: String, reset: Bool = true) {
+        app.launchArguments = ["-demoSong", song] + (reset ? ["-demoReset"] : [])
+        app.launch()
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func acceptTerms() {
+        app.buttons["reportsBox"].tap()
+        let agree = app.buttons["Agree and continue"]
+        for _ in 0..<40 where !agree.isEnabled { app.scrollViews.firstMatch.swipeUp(velocity: .fast) }
+        XCTAssertTrue(agree.isEnabled, "Agree should unlock at the end of the terms")
+        agree.tap()
+        let allow = springboard.alerts.buttons["Allow Once"]
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+    }
+
+    private var line: XCUIElement { app.staticTexts["currentLine"] }
+
+    /// Waits for the current line to become something other than `old` and returns it.
+    private func nextLine(after old: String, timeout: TimeInterval) -> String {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if line.exists, line.label != old, line.label != "♪" { return line.label }
+            usleep(200_000)
+        }
+        XCTFail("The lyric line didn't change within \(Int(timeout)) s")
+        return old
+    }
+
+    func test1TermsMustBeReadAndTicked() {
+        launch("placeholder")
+        let agree = app.buttons["Agree and continue"]
+        XCTAssertTrue(agree.waitForExistence(timeout: 30))
+        XCTAssertFalse(agree.isEnabled)
+        shot("01-terms")
+        app.buttons["reportsBox"].tap()
+        XCTAssertFalse(agree.isEnabled, "Ticking alone must not be enough")
+        app.buttons["Decline"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        shot("02-decline")
+        app.alerts.buttons["Read again"].tap()
+        app.buttons["reportsBox"].tap() // untick, acceptTerms ticks it again
+        acceptTerms()
+        XCTAssertTrue(line.waitForExistence(timeout: 15))
+        app.terminate()
+        launch("placeholder", reset: false)
+        XCTAssertTrue(line.waitForExistence(timeout: 15), "Terms must only be asked once")
+    }
+
+    func test2LyricsMove() {
+        launch("placeholder")
+        acceptTerms()
+        let a = nextLine(after: "", timeout: 15)
+        shot("03-lyrics")
+        let b = nextLine(after: a, timeout: 15)
+        XCTAssertNotEqual(a, nextLine(after: b, timeout: 15))
+    }
+
+    func test3Settings() {
+        launch("placeholder")
+        acceptTerms()
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        shot("04-settings")
+        let later = app.buttons["Later"]
+        for _ in 0..<8 where !later.isHittable { app.swipeUp() }
+        later.tap()
+        XCTAssertTrue(app.staticTexts["+0.25 s"].waitForExistence(timeout: 5))
+        shot("05-settings-timing")
+        app.buttons["Reset"].tap()
+        XCTAssertTrue(app.staticTexts["+0.00 s"].waitForExistence(timeout: 5))
+        let terms = app.buttons["Read the terms and privacy policy"]
+        for _ in 0..<8 where !terms.isHittable { app.swipeUp() }
+        terms.tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+        shot("06-terms-again")
+        app.buttons["Close"].tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+    }
+
+    func test4NothingPlayingAndUntimed() {
+        launch("none")
+        acceptTerms()
+        XCTAssertTrue(app.buttons["Set up Spotify"].waitForExistence(timeout: 10))
+        shot("07-nothing-playing")
+        app.terminate()
+        launch("untimed", reset: false)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Untimed line 1'")).firstMatch.waitForExistence(timeout: 15))
+        shot("08-untimed")
+    }
+
+    /// Looks the song up on LRCLIB for real. With the broken entry nothing would show for a minute.
+    func test5RealSongSkipsBrokenTimings() {
+        launch("real")
+        acceptTerms()
+        let first = nextLine(after: "", timeout: 40)
+        _ = nextLine(after: first, timeout: 20)
+    }
+
+    /// "Later" must delay the lyrics and "Earlier" must bring them forward.
+    func test6TimingButtonsGoTheRightWay() {
+        launch("placeholder")
+        acceptTerms()
+        let clock = startClock()
+        func nudge(_ button: String, _ times: Int) {
+            app.buttons["Settings"].tap()
+            let b = app.buttons[button]
+            for _ in 0..<8 where !b.isHittable { app.swipeUp() }
+            for _ in 0..<times { b.tap() }
+            app.buttons["Done"].tap()
+            XCTAssertTrue(line.waitForExistence(timeout: 10))
+            sleep(1)
+        }
+        nudge("Later", 24) // 6 s = two lines
+        XCTAssertEqual(number(line.label), clock() - 2, accuracy: 1)
+        XCTAssertLessThan(number(line.label), clock())
+        nudge("Reset", 1)
+        nudge("Earlier", 24)
+        XCTAssertEqual(number(line.label), clock() + 2, accuracy: 1)
+        XCTAssertGreaterThan(number(line.label), clock())
+    }
+
+    func test7PausedStaysPut() {
+        launch("paused")
+        acceptTerms()
+        XCTAssertTrue(line.waitForExistence(timeout: 15))
+        sleep(2)
+        XCTAssertEqual(number(line.label), 4)
+        sleep(8)
+        XCTAssertEqual(number(line.label), 4)
+        app.buttons["Settings"].tap()
+        let slider = app.sliders.firstMatch
+        for _ in 0..<8 where !slider.isHittable { app.swipeUp() }
+        slider.adjust(toNormalizedSliderPosition: 1)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("09-largest-text")
+    }
+
+    /// Locked for a while, the lock screen must show the line the song has reached by then.
+    func test8LockScreenKeepsMoving() {
+        launch("placeholder")
+        acceptTerms()
+        let clock = startClock()
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        shot("10-dynamic-island")
+        let lock = NSSelectorFromString("pressLockButton")
+        XCUIDevice.shared.perform(lock)
+        sleep(2)
+        XCUIDevice.shared.press(.home) // wakes to the lock screen
+        let allow = springboard.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        for (i, wait) in [20, 45].enumerated() {
+            sleep(1)
+            XCUIDevice.shared.perform(lock)
+            sleep(UInt32(wait))
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            shot("1\(i + 1)-lock-screen")
+            XCTAssertFalse(springboard.icons["Safari"].isHittable, "Should be on the lock screen")
+            let lyric = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Placeholder line number'")).firstMatch
+            XCTAssertTrue(lyric.waitForExistence(timeout: 10), "No lyrics on the lock screen")
+            let shown = number(lyric.label), expected = clock()
+            print("LOCKSCREEN shown \(shown) expected \(expected)")
+            XCTAssertEqual(shown, expected, accuracy: 1, "The lock screen isn't in time with the song")
+        }
+    }
+
+    private func number(_ label: String) -> Int {
+        let after = label.components(separatedBy: "Placeholder line number ").dropFirst().first ?? ""
+        return Int(after.prefix(while: \.isNumber)) ?? -1
+    }
+
+    /// Waits for a line to change, then returns what line the song should be on at any later moment
+    /// (Demo.swift: one line every 3 seconds).
+    private func startClock() -> () -> Int {
+        let first = nextLine(after: "", timeout: 15)
+        let n = number(nextLine(after: first, timeout: 15)), at = Date()
+        return { n + Int(Date().timeIntervalSince(at) / 3) }
+    }
+}
