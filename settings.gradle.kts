@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "AodLyrics"
 include(":app")
+include(":demoplayer") // only for tests
