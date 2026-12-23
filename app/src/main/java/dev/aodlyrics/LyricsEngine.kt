@@ -64,12 +64,39 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
 
     private val callback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = onMetadata()
-        override fun onPlaybackStateChanged(state: PlaybackState?) = onPlayback()
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            onPlayback()
+            // Paused here, maybe already playing in the other app.
+            if (!LyricsState.isPlaying && others.any { it.first.isPlaying }) pickController(activeSessions())
+        }
         override fun onSessionDestroyed() {
             setController(null)
             pickController(activeSessions())
         }
     }
+
+    /** The players we aren't following, watched so that starting one switches to it at once. */
+    private var others: List<Pair<MediaController, MediaController.Callback>> = emptyList()
+
+    private fun watchOthers(list: List<MediaController>) {
+        others.forEach { (c, cb) -> runCatching { c.unregisterCallback(cb) } }
+        others = list.filter { it.sessionToken != controller?.sessionToken }.map { c ->
+            val cb = object : MediaController.Callback() {
+                override fun onPlaybackStateChanged(state: PlaybackState?) = check()
+                override fun onMetadataChanged(metadata: MediaMetadata?) = check()
+                private fun check() {
+                    // Android only reports players appearing or changing order, not every "play".
+                    val now = controller
+                    if (now == null || !now.hasSong || (c.isPlaying && !now.isPlaying)) pickController(activeSessions())
+                }
+            }
+            c.registerCallback(cb, handler)
+            c to cb
+        }
+    }
+
+    private val MediaController.isPlaying get() = playbackState?.state == PlaybackState.STATE_PLAYING
+    private val MediaController.hasSong get() = !metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
 
     private val tick = Runnable { sync(false) }
 
@@ -102,6 +129,7 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
     fun stop() {
         runCatching { msm.removeOnActiveSessionsChangedListener(sessionsListener) }
         setController(null)
+        watchOthers(emptyList())
         screenReceiver?.let { runCatching { ctx.unregisterReceiver(it) } }
         screenReceiver = null
         notificationDisplay.clear()
@@ -120,10 +148,14 @@ class LyricsEngine(private val ctx: Context, private val component: ComponentNam
         val candidates = list.orEmpty().filter {
             it.packageName != ctx.packageName && (!Prefs.onlyYouTubeMusic || it.packageName in MUSIC_APPS)
         }
-        val best = candidates.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        val best = candidates.firstOrNull { it.isPlaying && it.hasSong }
+            ?: candidates.firstOrNull { it.sessionToken == controller?.sessionToken && it.hasSong }
+            ?: candidates.firstOrNull { it.hasSong }
+            ?: candidates.firstOrNull { it.isPlaying }
             ?: candidates.firstOrNull { it.sessionToken == controller?.sessionToken }
             ?: candidates.firstOrNull()
         if (best?.sessionToken != controller?.sessionToken) setController(best)
+        watchOthers(candidates)
     }
 
     private fun setController(c: MediaController?) {

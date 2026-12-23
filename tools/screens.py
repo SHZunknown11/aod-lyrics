@@ -228,6 +228,28 @@ sh("wm dismiss-keyguard")
 sh(f"am start -n {APP}/.MainActivity")
 time.sleep(2)
 
+# ---- Two players taking turns: always the one that's playing ----
+def player(extras):
+    sh(f"am start -n dev.aodlyrics.demoplayer/.PlayerActivity {extras}")
+    time.sleep(2)
+
+
+def following():
+    songs = re.findall(r"New song: '([^']*)'", adb("logcat", "-d", "-s", "AodLyrics:*"))
+    return songs[-1] if songs else None
+
+
+player("--ei seek_ms 60000 --ez paused true")
+player("--ez other true")
+expect("switches to the player that starts", following() == "Second Song")
+player("--ez other true --ez paused true")
+player("--ei seek_ms 60000")
+expect("and back again", following() == "Paper Lanterns")
+player("--ez other true --ez paused true")
+expect("a paused player doesn't take over", following() == "Paper Lanterns")
+sh(f"am start -n {APP}/.MainActivity")
+time.sleep(2)
+
 # ---- Largest text, and opening the app with nothing playing ----
 sh("settings put system font_scale 1.3")
 sh(f"am start -n {APP}/.MainActivity")

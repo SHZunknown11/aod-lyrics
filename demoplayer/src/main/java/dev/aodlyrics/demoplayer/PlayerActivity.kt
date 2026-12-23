@@ -14,10 +14,11 @@ import android.media.session.PlaybackState
 import android.os.Bundle
 
 /**
- * Says it's playing a made-up song, silently. Extras: seek_ms (start there), paused, stop.
+ * Says it's playing a made-up song, silently. Extras: seek_ms (start there), paused, stop,
+ * other (use a second player with another song).
  */
 class PlayerActivity : Activity() {
-    private companion object { var session: MediaSession? = null }
+    private companion object { var session: MediaSession? = null; var second: MediaSession? = null }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,11 +31,16 @@ class PlayerActivity : Activity() {
     }
 
     private fun play(i: Intent) {
-        if (i.getBooleanExtra("stop", false)) { session?.release(); session = null; finish(); return }
-        val s = session ?: MediaSession(applicationContext, "demo").also { session = it }
+        if (i.getBooleanExtra("stop", false)) {
+            session?.release(); second?.release(); session = null; second = null
+            finish(); return
+        }
+        val other = i.getBooleanExtra("other", false)
+        val s = if (other) second ?: MediaSession(applicationContext, "other").also { second = it }
+            else session ?: MediaSession(applicationContext, "demo").also { session = it }
         s.setMetadata(
             MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, "Paper Lanterns")
+                .putString(MediaMetadata.METADATA_KEY_TITLE, if (other) "Second Song" else "Paper Lanterns")
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "The Demo Band")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, 200_000)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover())

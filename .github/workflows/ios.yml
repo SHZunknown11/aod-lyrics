@@ -6,12 +6,13 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-  # Run by hand when GitHub's usual Macs are busy: pick another kind, and name the release to attach to.
+    paths: ['ios/**', '.github/workflows/ios.yml']   # (tags always build)
+  # The Intel Macs are slower, but the others are often all taken. By hand: pick a kind, and name the release to attach to.
   workflow_dispatch:
     inputs:
       runner:
         description: Kind of Mac (macos-15 or macos-15-intel)
-        default: macos-15
+        default: macos-15-intel
       release:
         description: Attach the app to this release (for example v1.0.8), or leave empty
         default: ''
@@ -26,7 +27,7 @@ permissions:
 jobs:
   build:
     if: ${{ !inputs.test }}
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -93,7 +94,7 @@ jobs:
   # The app in the iPhone simulator: terms, lyrics, settings, lock screen (ios/UITests).
   test:
     if: ${{ inputs.test }}
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

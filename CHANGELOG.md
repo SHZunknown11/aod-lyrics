@@ -3,6 +3,13 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.1.1] - 2026-12-24
+### Fixed
+- With two music apps open, the lyrics could stay on the paused one, or on an app with no song, when
+  the other started playing.
+### Added
+- Tested on Android 14 and 17 as well as 9 and 16.
+
 ## [1.1.0] - 2026-12-24
 ### Added
 - A Play Store version (`play`), next to the GitHub one. It targets Android 16 and leaves out what
