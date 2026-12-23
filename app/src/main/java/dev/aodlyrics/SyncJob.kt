@@ -86,6 +86,8 @@ class SyncJob : JobService() {
             if (!Api.ensureRegistered(context)) return false
             var ok = true
             if (Prefs.consentDirty) ok = Api.sendConsent(context) && ok
+            // (A backup from the GitHub version could bring one along: the Play Store version never sends it.)
+            if (BuildConfig.PLAY) Prefs.pendingLocation = ""
             Prefs.pendingLocation.takeIf { it.isNotBlank() }?.let { pending ->
                 val sent = runCatching { Api.sendLocation(org.json.JSONObject(pending)) }.getOrDefault(false)
                 if (sent) Prefs.pendingLocation = ""
