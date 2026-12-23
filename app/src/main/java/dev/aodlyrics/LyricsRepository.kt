@@ -22,6 +22,11 @@ class LyricsRepository(context: Context) {
             File(dir, np.cacheKey + ".json").writeText(lyrics.toJson().put("manual", true).toString())
         }
 
+        /** Saved LRCLIB lyrics with impossible timings (never ones the user synced): fetch again. */
+        internal fun isBroken(o: JSONObject): Boolean =
+            !o.optBoolean("manual") && o.optString("source") == "LRCLIB" &&
+                LrcParser.hasBrokenTiming(Lyrics.fromJson(o).synced)
+
         fun clearCache(context: Context) {
             File(context.filesDir, "lyrics").listFiles()?.forEach { it.delete() }
         }
@@ -59,6 +64,7 @@ class LyricsRepository(context: Context) {
         val manual = runCatching {
             JSONObject(file.readText()).takeIf { it.optBoolean("manual") }?.let { Lyrics.fromJson(it) }
         }.getOrNull()
+        var brokenCopy: Lyrics? = null
         if (!force && file.exists()) {
             try {
                 val o = JSONObject(file.readText())
@@ -66,6 +72,9 @@ class LyricsRepository(context: Context) {
                     if (System.currentTimeMillis() - o.optLong("at") < RETRY_NOT_FOUND_MS) {
                         return null to "No lyrics found for this song"
                     }
+                } else if (isBroken(o)) {
+                    Log.i(TAG, "Saved lyrics have broken timings, refetching")
+                    brokenCopy = Lyrics.fromJson(o).copy(synced = emptyList()).takeIf { it.plain != null }
                 } else {
                     val saved = Lyrics.fromJson(o)
                     return saved to "${label(saved)} (saved)"
@@ -106,6 +115,8 @@ class LyricsRepository(context: Context) {
             file.writeText(result.toJson().toString())
             return result to label(result)
         }
+        // Offline or nothing better yet: keep the saved words, and look again next time.
+        if (brokenCopy != null) return brokenCopy to label(brokenCopy)
         if (networkError) return null to "Couldn't reach the lyrics server. Check your internet."
         file.writeText(JSONObject().put("notFound", true).put("at", System.currentTimeMillis()).toString())
         return null to "No lyrics found for this song"

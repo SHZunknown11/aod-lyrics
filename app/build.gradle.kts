@@ -65,4 +65,8 @@ android {
     }
 }
 
-// No external libraries: only built-in Android classes, so the app stays small.
+// No external libraries in the app: only built-in Android classes, so it stays small.
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // Android's own JSON classes are stubs in unit tests
+}
