@@ -12,6 +12,9 @@ object LrclibClient {
     private val BASE get() = RemoteConfig.lrclibBase + "/api"
     private val headers = mapOf("User-Agent" to "AodLyrics (https://github.com/SHZunknown11/aod-lyrics)")
 
+    /** Fetches a page; tests replace it with made-up answers. */
+    internal var fetch: (String) -> Http.Response = { Http.request(it, headers = headers) }
+
     private class Hit(
         val track: String,
         val artist: String,
@@ -78,14 +81,14 @@ object LrclibClient {
     private fun getExact(t: String, a: String, album: String, durSec: Double): Hit? {
         var url = "$BASE/get?track_name=${Http.enc(t)}&artist_name=${Http.enc(a)}&duration=${durSec.roundToInt()}"
         if (album.isNotBlank()) url += "&album_name=${Http.enc(album)}"
-        val r = Http.request(url, headers = headers)
+        val r = fetch(url)
         if (r.code >= 500 || r.code == 429) apiError("lrclib", r.code)
         if (r.code != 200) return null
         return runCatching { parseHit(JSONObject(r.body)) }.getOrNull()
     }
 
     private fun search(query: String): List<Hit> {
-        val r = Http.request("$BASE/search?$query", headers = headers)
+        val r = fetch("$BASE/search?$query")
         if (r.code >= 500 || r.code == 429) apiError("lrclib", r.code)
         if (r.code != 200) return emptyList()
         val arr = runCatching { JSONArray(r.body) }.getOrNull() ?: return emptyList()
@@ -99,7 +102,8 @@ object LrclibClient {
     private fun parseHit(o: JSONObject) = Hit(
         track = o.optString("trackName"),
         artist = o.optString("artistName"),
-        synced = o.str("syncedLyrics"),
+        // Impossible timings count as not synced, so the search goes on to the next entry.
+        synced = o.str("syncedLyrics")?.takeUnless { LrcParser.hasBrokenTiming(LrcParser.parse(it)) },
         plain = o.str("plainLyrics"),
         durationSec = o.optDouble("duration", 0.0).let { if (it.isNaN()) 0.0 else it },
         instrumental = o.optBoolean("instrumental", false),

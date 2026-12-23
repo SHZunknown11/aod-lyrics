@@ -29,4 +29,15 @@ object LrcParser {
         }
         return out.sortedBy { it.timeMs }
     }
+
+    /**
+     * True for lyrics nobody could sing: 10 or more lines averaging under half a second each, like
+     * a whole song squeezed into a few seconds. Even fast rap is slower. Only the time from the
+     * first line to the last counts, so long intros and outros are fine; blank lines are ignored.
+     */
+    fun hasBrokenTiming(lines: List<LyricLine>): Boolean {
+        val sung = lines.filter { it.text.isNotBlank() }
+        if (sung.size < 10) return false
+        return sung.last().timeMs - sung.first().timeMs < (sung.size - 1) * 500L
+    }
 }
