@@ -5,14 +5,10 @@ options:
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
-packages:
-  SpotifyiOS:
-    url: https://github.com/spotify/ios-sdk
-    exactVersion: 5.0.1
 settings:
   base:
-    MARKETING_VERSION: "1.0.2"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "4"
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1"
@@ -24,7 +20,6 @@ targets:
       - path: AodLyrics
       - path: Shared
     dependencies:
-      - package: SpotifyiOS
       - target: AodLyricsWidget
     info:
       path: AodLyrics/Info.plist
@@ -46,9 +41,6 @@ targets:
         NSAppleMusicUsageDescription: "AOD Lyrics reads which song Apple Music is playing, and where it is in the song, to show its lyrics in time."
         NSLocationWhenInUseUsageDescription: "Your location is sent to the developer while you use the app, at most every 9 hours, as explained in the Terms and Privacy Policy. The app works without it."
         LSApplicationQueriesSchemes: [spotify]
-        CFBundleURLTypes:
-          - CFBundleURLName: dev.aodlyrics.spotify
-            CFBundleURLSchemes: [aodlyrics]
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

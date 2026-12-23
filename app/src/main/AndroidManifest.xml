@@ -1,26 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Network type for diagnostics, and so background sync waits for a connection -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Keeps the background sync scheduled after the phone restarts -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Location: the directions map, and the position sent on unlock (disclosed in the terms) -->
+    <!-- Location: the directions map (and, in the GitHub version, the position sent as the terms say) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Android 16 "Live Updates": ongoing notifications the system may show on the real AOD -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Keeps the screen on while the lyrics page is up (the lock screen's timeout ignores the window flag on some phones) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Turns the phone's own AOD off while music plays. Only works after a one-time USB grant:
-         adb shell pm grant dev.aodlyrics android.permission.WRITE_SECURE_SETTINGS -->
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
-        tools:ignore="ProtectedPermissions" />
+
+    <!-- None of this is essential, so phones without it can still install the app -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+    <!-- For the "Open YouTube Music" and "Open Spotify" buttons -->
+    <queries>
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.spotify.music" />
+    </queries>
 
     <application
         android:name=".AodApp"
@@ -29,6 +33,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="AOD Lyrics"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/AppTheme">
 
         <activity
@@ -97,17 +102,5 @@
             android:name=".NavActionReceiver"
             android:exported="false" />
 
-        <!--
-            Developer hook for testing over USB (adb shell am broadcast, action dev.aodlyrics.DEBUG).
-            Only the system and the USB shell hold the DUMP permission, so other apps can't use it.
-        -->
-        <receiver
-            android:name=".DebugReceiver"
-            android:exported="true"
-            android:permission="android.permission.DUMP">
-            <intent-filter>
-                <action android:name="dev.aodlyrics.DEBUG" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

@@ -7,7 +7,7 @@ import org.json.JSONObject
  * EXPERIMENTAL, UNOFFICIAL. Reads lyrics the way the YouTube Music app does, through
  * YouTube's internal API. It can break whenever YouTube changes things, and it goes
  * against YouTube's terms, so it is off by default and only meant for personal use.
- * Remove it before publishing the app.
+ * The Play Store version never uses it.
  */
 object YtMusicClient {
     private const val BASE = "https://music.youtube.com/youtubei/v1"

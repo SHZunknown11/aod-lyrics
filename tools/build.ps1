@@ -71,7 +71,7 @@ if (-not (Test-Path $sdkManager)) {
 $env:ANDROID_HOME = $Sdk
 $env:ANDROID_SDK_ROOT = $Sdk
 
-$needed = @('platform-tools', 'platforms;android-35', 'build-tools;35.0.0')
+$needed = @('platform-tools', 'platforms;android-36', 'build-tools;35.0.0')
 $missing = $needed | Where-Object {
     -not (Test-Path (Join-Path $Sdk ($_ -replace ';', '\')))
 }
@@ -103,15 +103,17 @@ if (-not (Test-Path $gradle)) {
 Step "Building the app (first build downloads libraries, a few minutes)"
 $buildLog = Join-Path $Logs 'build-log.txt'
 $ErrorActionPreference = 'Continue'
-& $gradle -p $Root assembleRelease --console=plain --no-daemon 2>&1 | Tee-Object -FilePath $buildLog
+& $gradle -p $Root assembleGithubRelease bundlePlayRelease --console=plain --no-daemon 2>&1 | Tee-Object -FilePath $buildLog
 $buildExit = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($buildExit -ne 0) { Fail "Build failed. Details: logs\build-log.txt" }
-$apk = Join-Path $Root 'app\build\outputs\apk\release\app-release.apk'
+$apk = Join-Path $Root 'app\build\outputs\apk\github\release\app-github-release.apk'
 Copy-Item $apk (Join-Path $Root 'AodLyrics.apk') -Force
 # The file people download (signed with the permanent key when it's on this computer).
 New-Item -ItemType Directory -Force -Path (Join-Path $Root 'download') | Out-Null
 Copy-Item $apk (Join-Path $Root 'download\AodLyrics.apk') -Force
+# The file for the Play Store (Play Console > your app > Create new release).
+Copy-Item (Join-Path $Root 'app\build\outputs\bundle\playRelease\app-play-release.aab') (Join-Path $Root 'AodLyrics-PlayStore.aab') -Force
 Write-Host "    built: $apk" -ForegroundColor Green
 
 if ($SkipInstall) { "BUILD_OK" | Set-Content (Join-Path $Logs 'status.txt'); Stop-Transcript | Out-Null; exit 0 }

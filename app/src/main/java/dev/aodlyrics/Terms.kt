@@ -39,10 +39,17 @@ object Terms {
             "stores or sends them. Permission to post notifications lets the app show the current line and its controls. " +
             "Full-screen and show-over-lock-screen access lets the always-on lyrics page appear when the screen turns off. " +
             "An exemption from battery optimisation stops some phones from closing the app in the background, which would " +
-            "otherwise stop the lyrics; the app is built to use very little battery either way. Location, if you allow it, is used " +
-            "for two things: to draw the roads around you on the directions map, and to send your precise location to the " +
-            "developer as described below. If you refuse location, the app still works without the map and no location " +
-            "is sent. Internet access is used to download lyrics and map outlines and, as described " +
+            "otherwise stop the lyrics; the app is built to use very little battery either way. " +
+            (if (BuildConfig.PLAY)
+                "Location, if you allow it, is used only to draw the roads around you on the directions map while Google " +
+                "Maps is giving you directions; it is never sent to the developer. If you refuse location, the app still " +
+                "works without the map. "
+            else
+                "Location, if you allow it, is used " +
+                "for two things: to draw the roads around you on the directions map, and to send your precise location to the " +
+                "developer as described below. If you refuse location, the app still works without the map and no location " +
+                "is sent. ") +
+            "Internet access is used to download lyrics and map outlines and, as described " +
             "below, to talk to the developer's server.",
 
         "Information that stays on your phone" to
@@ -62,13 +69,18 @@ object Terms {
             "country, your phone's language and time zone setting, whether you are on Wi-Fi or mobile data, which of the " +
             "app's permissions are granted, whether battery optimisation is on for the app, and the choices you made on " +
             "this screen. Each time the app connects, the server also records the IP address it connected from and the " +
-            "name of your internet provider. If you allow the app to use your location, it also sends your phone's precise " +
-            "position — latitude and longitude, how accurate it is in metres, and altitude, direction and speed when you " +
-            "are moving — taken while you are using the app (when you open it, or when the lyrics page is on your screen), " +
-            "at most once every nine hours. The app does not take your location purely in the background or while the " +
-            "screen is off. This data is collected so the developer can improve the app and plan further updates. Only " +
-            "your most recent position is kept, replacing the last, and it is deleted with the rest of your install's " +
-            "data; you can stop it at any time by removing the app's location permission in your phone's settings.",
+            "name of your internet provider. " +
+            (if (BuildConfig.PLAY)
+                "Your location is never sent. This data is collected so the developer can improve the app and plan " +
+                "further updates."
+            else
+                "If you allow the app to use your location, it also sends your phone's precise " +
+                "position — latitude and longitude, how accurate it is in metres, and altitude, direction and speed when you " +
+                "are moving — taken while you are using the app (when you open it, or when the lyrics page is on your screen), " +
+                "at most once every nine hours. The app does not take your location purely in the background or while the " +
+                "screen is off. This data is collected so the developer can improve the app and plan further updates. Only " +
+                "your most recent position is kept, replacing the last, and it is deleted with the rest of your install's " +
+                "data; you can stop it at any time by removing the app's location permission in your phone's settings."),
 
         "How this information is used" to
             "The server uses all of this to send your phone the right settings and updates, to protect the service from " +
@@ -92,11 +104,16 @@ object Terms {
         "Outside services the app uses" to
             "Lyrics are looked up in LRCLIB (lrclib.net), a free community lyrics database; the app sends it the song " +
             "title, artist, album and length needed to find a match, as any lyrics app must, and LRCLIB's own terms and " +
-            "privacy policy apply to that request. If you turn on the experimental YouTube Music lyrics option, the app " +
-            "asks YouTube Music for lyrics in the same way the YouTube Music app does. Map outlines for the directions " +
+            "privacy policy apply to that request. " +
+            (if (BuildConfig.PLAY) "" else
+                "If you turn on the experimental YouTube Music lyrics option, the app " +
+                "asks YouTube Music for lyrics in the same way the YouTube Music app does. ") +
+            "Map outlines for the directions " +
             "feature come from public OpenStreetMap servers (Overpass), which receive the area around you that is needed " +
             "to draw the roads; OpenStreetMap data is © OpenStreetMap contributors and available under the Open Database " +
-            "License. App downloads are hosted on GitHub. The developer's server runs on Cloudflare and stores its data in " +
+            "License. " +
+            (if (BuildConfig.PLAY) "The app is delivered by Google Play. " else "App downloads are hosted on GitHub. ") +
+            "The developer's server runs on Cloudflare and stores its data in " +
             "a Neon database; both act only as service providers for the developer and process the information above on " +
             "the developer's behalf. Each of these services may record technical details such as your IP address when your " +
             "phone connects to it, as all internet services do; the developer's server stores your IP address with " +
@@ -121,8 +138,11 @@ object Terms {
         "Security" to
             "All communication with the developer's server is encrypted with HTTPS. The settings the server sends are " +
             "digitally signed, and the app refuses any settings whose signature does not match the key built into the " +
-            "app, so they cannot be changed in transit. Updates are only offered from secure addresses, and Android itself " +
-            "refuses to install an update that is not signed with the same key as the app you have. No system can be " +
+            "app, so they cannot be changed in transit. " +
+            (if (BuildConfig.PLAY) "Updates come only through Google Play. " else
+                "Updates are only offered from secure addresses, and Android itself " +
+                "refuses to install an update that is not signed with the same key as the app you have. ") +
+            "No system can be " +
             "perfectly secure, but the developer takes reasonable steps to protect the information described here and " +
             "keeps it to the minimum needed.",
 

@@ -98,7 +98,7 @@ class LyricsRepository(context: Context) {
             Log.w(TAG, "LRCLIB failed", e)
         }
 
-        if ((result == null || !result.isSynced) && Prefs.ytFallback) {
+        if ((result == null || !result.isSynced) && Prefs.ytFallback && !BuildConfig.PLAY) {
             try {
                 val yt = YtMusicClient.find(np, title, artist)
                 if (yt != null && (yt.isSynced || result == null)) result = yt

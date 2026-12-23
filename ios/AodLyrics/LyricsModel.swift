@@ -45,13 +45,16 @@ final class LyricsModel: ObservableObject {
     @Published private(set) var nowPlaying: NowPlaying?
     @Published private(set) var lyrics: Lyrics?
     @Published private(set) var index = -1
-    @Published private(set) var status = "Play a song in Spotify or Apple Music"
+    @Published private(set) var status = ""
     @Published private(set) var spotifyStatus = "Not connected"
     @Published private(set) var appleMusicAllowed = false
     @Published private(set) var loading = false
 
     let spotify = SpotifySource()
     let apple = AppleMusicSource()
+    let youtube = YouTubeMusicSource()
+    /// The YouTube Music page is in front of the lyrics.
+    @Published var showYouTube = false
     private let live = LiveLyrics()
     private let keepAlive = KeepAlive()
     let location = LocationReporter()
@@ -64,11 +67,16 @@ final class LyricsModel: ObservableObject {
     private var savedBrightness: CGFloat?
     private var pausedSince: Date?
     private var started = false
+    /// Which player started playing last: it wins when two say they're playing.
+    private var lastStarted = ""
+    private var wasPlaying: Set<String> = []
+    private var retry: Task<Void, Never>?
 
     init() {
         spotify.onUpdate = { [weak self] in self?.sourcesChanged() }
         spotify.onStatus = { [weak self] s in self?.spotifyStatus = s }
         apple.onUpdate = { [weak self] in self?.sourcesChanged() }
+        youtube.onUpdate = { [weak self] in self?.sourcesChanged() }
         if Terms.accepted { start() }
     }
 
@@ -78,7 +86,7 @@ final class LyricsModel: ObservableObject {
         started = true
         apple.start(ask: false) { [weak self] ok in self?.appleMusicAllowed = ok }
         spotify.configure(clientID: AppSettings.spotifyClientID)
-        spotify.connect()
+        spotify.start()
         location.captureIfDue()
         Task { await Api.checkIn() }
         #if DEBUG
@@ -99,31 +107,41 @@ final class LyricsModel: ObservableObject {
 
     func connectSpotify() {
         spotify.configure(clientID: AppSettings.spotifyClientID)
-        if spotify.hasToken { spotify.connect() } else { spotify.authorize() }
-    }
-
-    func reauthorizeSpotify() {
-        spotify.configure(clientID: AppSettings.spotifyClientID)
-        spotify.authorize()
+        if spotify.isSignedIn { spotify.start() } else { spotify.authorize() }
     }
 
     func allowAppleMusic() {
+        // Refused before: iPhone never asks twice, so go to where it can be turned on.
+        if apple.isRefused, let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+            return
+        }
         apple.start(ask: true) { [weak self] ok in self?.appleMusicAllowed = ok }
+    }
+
+    func openYouTube() {
+        youtube.open()
+        showYouTube = true
     }
 
     private func pollTick() {
         apple.refresh()
-        // Spotify sends changes itself; ask now and then in case one was missed.
-        if spotify.isConnected, Int(Date().timeIntervalSince1970) % 15 < 3 { spotify.refresh() }
+        // The player went quiet (no internet, closed): don't sit on the last line for ever.
+        if let np = nowPlaying, np.hasRunOut { sourcesChanged() }
         updateKeepAlive()
     }
 
     private func sourcesChanged() {
-        var all = [spotify.nowPlaying, apple.nowPlaying].compactMap { $0 }
+        var all = [spotify.nowPlaying, apple.nowPlaying, youtube.nowPlaying].compactMap { $0 }
         #if DEBUG
         if let demo = Demo.nowPlaying { all.append(demo) }
         #endif
-        let np = all.first(where: { $0.isPlaying }) ?? all.max(by: { $0.positionAt < $1.positionAt })
+        all = all.map { $0.hasRunOut ? $0.stopped() : $0 }
+        let playing = Set(all.filter(\.isPlaying).map(\.source))
+        if let new = playing.subtracting(wasPlaying).first { lastStarted = new }
+        wasPlaying = playing
+        let np = all.first { $0.isPlaying && $0.source == lastStarted } ?? all.first(where: \.isPlaying)
+            ?? all.max(by: { $0.positionAt < $1.positionAt })
         let changed = np?.id != nowPlaying?.id
         nowPlaying = np
         if np?.isPlaying == true { pausedSince = nil } else if pausedSince == nil { pausedSince = Date() }
@@ -139,19 +157,28 @@ final class LyricsModel: ObservableObject {
 
     private func load(_ np: NowPlaying?) {
         loadTask?.cancel()
+        retry?.cancel()
         guard let np else {
-            status = "Play a song in Spotify or Apple Music"
+            status = ""
             loading = false
             return
         }
         loading = true
         status = "Looking for lyrics…"
         loadTask = Task { [weak self] in
-            let found = await Lrclib.find(np)
+            var found: Lyrics?, offline = false
+            do { found = try await Lrclib.find(np) } catch { offline = true }
             guard let self, !Task.isCancelled, self.nowPlaying?.id == np.id else { return }
             self.loading = false
             self.lyrics = found
-            if found == nil {
+            if offline {
+                self.status = "Can't reach the lyrics server. Trying again…"
+                self.retry = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                    guard let self, !Task.isCancelled, self.nowPlaying?.id == np.id else { return }
+                    self.load(self.nowPlaying)
+                }
+            } else if found == nil {
                 self.status = "No lyrics found for this song"
             } else if found?.isSynced == false {
                 self.status = "These lyrics aren't timed"
@@ -185,6 +212,7 @@ final class LyricsModel: ObservableObject {
 
     func nudge(_ ms: Int) {
         guard let np = nowPlaying else { return }
+        objectWillChange.send() // the number in Settings, also while paused
         AppSettings.setOffset(np.id, ms == 0 ? 0 : AppSettings.offset(np.id) + ms)
         sync()
     }
@@ -226,7 +254,8 @@ final class LyricsModel: ObservableObject {
     /// wants the lock-screen lyrics to keep moving.
     private func updateKeepAlive() {
         let recentlyPlaying = nowPlaying != nil && (pausedSince == nil || Date().timeIntervalSince(pausedSince!) < 600)
-        if AppSettings.keepAlive && AppSettings.liveActivity && recentlyPlaying {
+        if AppSettings.keepAlive && AppSettings.liveActivity && recentlyPlaying && !youtube.isOpen {
+            // (YouTube Music plays inside the app, and its sound already keeps the app going.)
             keepAlive.start()
         } else {
             keepAlive.stop()
@@ -244,16 +273,16 @@ final class LyricsModel: ObservableObject {
             isForeground = true
             if started {
                 spotify.configure(clientID: AppSettings.spotifyClientID)
-                spotify.connect()
-                apple.refresh()
+                spotify.start()
+                apple.start(ask: false) { [weak self] ok in self?.appleMusicAllowed = ok } // maybe just allowed in Settings
                 location.captureIfDue()
                 Task { await Api.checkIn() }
             }
-            pushLive()
+            sync() // timers may have slept
+            updateIdleTimer()
         case .background:
             isForeground = false
             restoreBrightness()
-            if !(AppSettings.keepAlive && keepAlive.isRunning) { spotify.disconnect() }
         default:
             break
         }

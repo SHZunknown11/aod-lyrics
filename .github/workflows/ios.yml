@@ -36,10 +36,10 @@ jobs:
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
-      - name: Check broken lyric timings
+      - name: Check the lyrics and Spotify code
         working-directory: ios
         run: |
-          swiftc AodLyrics/Lyrics.swift AodLyrics/Lrclib.swift Tests/main.swift -o /tmp/lyrics-check
+          swiftc AodLyrics/Lyrics.swift AodLyrics/Lrclib.swift AodLyrics/SpotifyAPI.swift Tests/main.swift -o /tmp/lyrics-check
           /tmp/lyrics-check
 
       - name: Generate the Xcode project
@@ -136,3 +136,16 @@ jobs:
         with:
           name: simulator-screenshots
           path: ios/shots
+
+      - name: TEMP small copies in the log
+        if: always()
+        working-directory: ios/shots
+        run: |
+          python3 -c "
+          import json
+          for t in json.load(open('manifest.json')):
+              for a in t['attachments']:
+                  n=a.get('suggestedHumanReadableName','')
+                  if n[:2].isdigit(): print(a['exportedFileName'], n.split('_')[0])
+          " > names.txt || true
+          while read f n; do sips -Z 1000 -s format jpeg -s formatOptions 55 "$f" --out "/tmp/$n.jpg" >/dev/null; echo "SHOT $n $(base64 -i /tmp/$n.jpg | tr -d '\n')"; done < names.txt
