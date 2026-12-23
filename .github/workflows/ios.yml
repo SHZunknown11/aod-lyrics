@@ -6,14 +6,22 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  # Run by hand when GitHub's usual Macs are busy: pick another kind, and name the release to attach to.
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Kind of Mac (macos-15 or macos-15-intel)
+        default: macos-15
+      release:
+        description: Attach the app to this release (for example v1.0.8), or leave empty
+        default: ''
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -65,10 +73,11 @@ jobs:
           path: ios/AodLyrics-iOS-unsigned.ipa
 
       - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release || github.ref_name }}
         run: |
           # The Android job creates the release; wait for it.
-          for i in $(seq 1 20); do gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break; sleep 30; done
-          gh release upload "$GITHUB_REF_NAME" ios/AodLyrics-iOS-unsigned.ipa --clobber
+          for i in $(seq 1 20); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 30; done
+          gh release upload "$TAG" ios/AodLyrics-iOS-unsigned.ipa --clobber
