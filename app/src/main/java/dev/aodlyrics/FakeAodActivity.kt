@@ -192,7 +192,9 @@ class FakeAodActivity : Activity() {
         stopLocation()
         LyricsListenerService.engine?.refreshNow()
         // Screen went off while we were showing = power button pressed on purpose.
-        if (!getSystemService(PowerManager::class.java).isInteractive) finish()
+        // Not in the first moments: older Android pauses the page once while the screen is still waking.
+        if (SystemClock.elapsedRealtime() - createdAt > 1500 &&
+            !getSystemService(PowerManager::class.java).isInteractive) finish()
     }
 
     override fun finish() {
