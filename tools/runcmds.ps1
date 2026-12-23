@@ -1,5 +1,5 @@
 # Runs the adb commands in tools\commands.txt and saves everything to logs\cmd-output.txt.
-# Lines:  <adb args>  |  sleep <seconds>  |  screenshot <name>  |  push-to-github   (# = comment)
+# Lines:  <adb args>  |  sleep <seconds>  |  screenshot <name>  |  push-to-github  |  delete-branch <name>   (# = comment)
 $Root = Split-Path -Parent $PSScriptRoot
 $adb  = Join-Path $env:LOCALAPPDATA 'AodLyricsTools\sdk\platform-tools\adb.exe'
 $Logs = Join-Path $Root 'logs'
@@ -14,6 +14,13 @@ foreach ($line in Get-Content (Join-Path $PSScriptRoot 'commands.txt')) {
     if ($line -eq 'push-to-github') {
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'push.ps1') *>&1 |
             ForEach-Object { "$_" } | Add-Content $out -Encoding utf8
+        continue
+    }
+    # Removes a finished branch from GitHub. Never main.
+    if ($line -match '^delete-branch\s+([A-Za-z0-9][A-Za-z0-9._/-]*)$') {
+        $branch = $Matches[1]
+        if ($branch -eq 'main') { "main is never deleted" | Add-Content $out -Encoding utf8; continue }
+        cmd /c "git -C `"$Root`" push origin --delete refs/heads/$branch 2>&1" | Add-Content $out -Encoding utf8
         continue
     }
     if ($line -match '^sleep\s+(\d+)') { Start-Sleep -Seconds $Matches[1]; continue }
