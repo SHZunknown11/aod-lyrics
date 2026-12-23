@@ -135,6 +135,7 @@ class FakeAodActivity : Activity() {
             // Always-on mode: the page wakes the screen once and keeps it on while music plays.
             turnScreenOn(true)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (Build.VERSION.SDK_INT < 31) wakeOldAndroid()
         }
         // "When I wake the screen" mode: the screen already is on and times out as usual.
         window.attributes = window.attributes.apply {
@@ -729,6 +730,15 @@ class FakeAodActivity : Activity() {
             .apply { setReferenceCounted(false) }
             .also { screenLock = it }
         lock.acquire(5 * 60_000L)
+    }
+
+    /** Older Android pauses a page opened while the phone sleeps before it can turn the screen on. */
+    @Suppress("DEPRECATION")
+    private fun wakeOldAndroid() {
+        val pm = getSystemService(PowerManager::class.java)
+        if (!pm.isInteractive) {
+            pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "AodLyrics:wake").acquire(3000)
+        }
     }
 
     /** Power button (or screen timeout): leave at once so the screen stays off. */

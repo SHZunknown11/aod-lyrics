@@ -151,6 +151,7 @@ time.sleep(4)
 if SDK >= 34:
     sh(f"appops set {APP} USE_FULL_SCREEN_INTENT allow")
     time.sleep(2)
+time.sleep(3)
 expect("setup finishes by itself", find("Let's set up your lyrics") is None)
 expect("empty page says what to do", find("Play a song", exact=True) is not None)
 shot("04-ready")
