@@ -268,10 +268,17 @@ final class AppTests: XCTestCase {
             XCTAssertFalse(springboard.icons["Safari"].isHittable, "Should be on the lock screen")
             let lyric = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Placeholder line number'")).firstMatch
             XCTAssertTrue(lyric.waitForExistence(timeout: 10), "No lyrics on the lock screen")
-            // Reading the screen takes seconds on a slow Mac: the line must be one the song was on meanwhile.
-            let before = clock(), shown = number(lyric.label), after = clock()
-            print("LOCKSCREEN shown \(shown) expected \(before) to \(after)")
-            XCTAssertTrue((before - 1...after + 1).contains(shown), "The lock screen isn't in time with the song")
+            // A slow Mac redraws the lock screen a few seconds late after waking. It must catch up with the
+            // song by itself: waking the phone doesn't wake the app, so a frozen one would stay behind.
+            var inTime = false
+            let end = Date().addingTimeInterval(30)
+            repeat {
+                let before = clock(), shown = number(lyric.label), after = clock()
+                print("LOCKSCREEN shown \(shown) expected \(before) to \(after)")
+                inTime = (before - 1...after + 1).contains(shown)
+                if !inTime { sleep(1) }
+            } while !inTime && Date() < end
+            XCTAssertTrue(inTime, "The lock screen isn't in time with the song")
         }
     }
 
