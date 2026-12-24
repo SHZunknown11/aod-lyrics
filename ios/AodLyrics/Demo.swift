@@ -5,7 +5,7 @@ import Foundation
 /// Only in debug builds. While it's on, nothing is sent to the developer's server.
 ///
 /// Launch arguments: -demoReset forgets everything;
-/// -demoSong placeholder | paused | untimed | offline | real | spotify | youtube | youtubeReal | none.
+/// -demoSong placeholder | paused | untimed | offline | real | gap | spotify | youtube | youtubeReal | none.
 enum Demo {
     private static let args = ProcessInfo.processInfo.arguments
     static let song: String? = args.firstIndex(of: "-demoSong").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
@@ -19,7 +19,7 @@ enum Demo {
         }
         let lines = (0..<200).map { LyricLine(timeMs: $0 * 3000 + 1000, text: "Placeholder line number \($0 + 1)") }
         let timed = Lyrics(lines: lines, plain: "", source: "Demo")
-        for id in ["demo:placeholder", "sp:spotify:track:demo", "yt:Placeholder Song|Placeholder Artist"] { Lrclib.Cache.save(id, timed) }
+        for id in ["demo:placeholder", "sp:spotify:track:demo", "yt:Placeholder Song|Placeholder Artist|300"] { Lrclib.Cache.save(id, timed) }
         Lrclib.Cache.save("demo:untimed", Lyrics(lines: [], plain: (1...40).map { "Untimed line \($0)" }.joined(separator: "\n"), source: "Demo"))
         if song == "offline" { Lrclib.session = FakeWeb.session }
         if song == "spotify" { SpotifyAPI.session = FakeWeb.session }
@@ -30,8 +30,15 @@ enum Demo {
         song == "spotify" ? .init(access: "old", refresh: "r1", expires: .distantPast, clientID: "demo") : nil
     }
 
+    /// When the app last left the screen. The song "gap" disappears from 8 to 20 seconds after that,
+    /// like an ad or a slow start of the next song while the phone is locked.
+    static var lockedAt: Date?
+
     static var nowPlaying: NowPlaying? {
         switch song {
+        case "gap":
+            if let t = lockedAt, (8...20).contains(Date().timeIntervalSince(t)) { return nil }
+            return make("placeholder", "Placeholder Song", "Placeholder Artist", 600_000)
         case "placeholder": return make("placeholder", "Placeholder Song", "Placeholder Artist", 600_000)
         case "paused":
             return make("placeholder", "Placeholder Song", "Placeholder Artist", 600_000, at: 10_500, playing: false) // line 4
@@ -51,7 +58,7 @@ enum Demo {
 
     /// A page that plays silence and names its song the way music.youtube.com does.
     static var youtubePage: String? {
-        guard song == "youtube" else { return nil }
+        guard song == "youtube" || song == "gap" else { return nil }
         return """
         <!doctype html><meta name=viewport content="width=device-width"><body style="background:#111;color:#eee;font:20px -apple-system;padding:30px">
         <h2>Pretend player page</h2><button id=b style="font-size:24px;padding:14px">Play</button><audio id=a loop></audio><script>

@@ -3,6 +3,14 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## iPhone 1.1.1 - 2026-12-24
+### Fixed
+- An ad or a slow next song while the iPhone was locked removed the lyrics from the lock screen until
+  the app was opened again.
+- After opening YouTube Music once, lock-screen lyrics stopped moving for Spotify and Apple Music.
+- YouTube Music could find, and save, the wrong lyrics while it was changing songs.
+- The page jumped to "Where do you listen?" between two YouTube Music songs.
+
 ## [1.1.1] - 2026-12-24
 ### Fixed
 - With two music apps open, the lyrics could stay on the paused one, or on an app with no song, when

@@ -66,11 +66,16 @@ final class LyricsModel: ObservableObject {
     private var pageVisible = false
     private var savedBrightness: CGFloat?
     private var pausedSince: Date?
+    private var nowPlayingEver = false
+    private var lastSource = ""
+    /// Playing, or stopped less than 10 minutes ago. A gap between songs or an ad isn't the end.
+    private var recentlyPlaying: Bool { nowPlayingEver && (pausedSince.map { Date().timeIntervalSince($0) < 600 } ?? true) }
     private var started = false
     /// Which player started playing last: it wins when two say they're playing.
     private var lastStarted = ""
     private var wasPlaying: Set<String> = []
     private var retry: Task<Void, Never>?
+    private var dimAgain: DispatchWorkItem?
 
     init() {
         spotify.onUpdate = { [weak self] in self?.sourcesChanged() }
@@ -128,6 +133,9 @@ final class LyricsModel: ObservableObject {
         apple.refresh()
         // The player went quiet (no internet, closed): don't sit on the last line for ever.
         if let np = nowPlaying, np.hasRunOut { sourcesChanged() }
+        #if DEBUG
+        if Demo.song == "gap" { sourcesChanged() }
+        #endif
         updateKeepAlive()
     }
 
@@ -144,7 +152,8 @@ final class LyricsModel: ObservableObject {
             ?? all.max(by: { $0.positionAt < $1.positionAt })
         let changed = np?.id != nowPlaying?.id
         nowPlaying = np
-        if np?.isPlaying == true { pausedSince = nil } else if pausedSince == nil { pausedSince = Date() }
+        if np?.isPlaying == true { pausedSince = nil } else if pausedSince == nil, np != nil || nowPlayingEver { pausedSince = Date() }
+        if let np { nowPlayingEver = true; lastSource = np.source }
         if changed {
             index = -1
             lyrics = nil
@@ -155,7 +164,7 @@ final class LyricsModel: ObservableObject {
         sync()
     }
 
-    private func load(_ np: NowPlaying?) {
+    private func load(_ np: NowPlaying?, again: Bool = false) {
         loadTask?.cancel()
         retry?.cancel()
         guard let np else {
@@ -164,7 +173,7 @@ final class LyricsModel: ObservableObject {
             return
         }
         loading = true
-        status = "Looking for lyrics…"
+        if !again { status = "Looking for lyrics…" }
         loadTask = Task { [weak self] in
             var found: Lyrics?, offline = false
             do { found = try await Lrclib.find(np) } catch { offline = true }
@@ -176,7 +185,7 @@ final class LyricsModel: ObservableObject {
                 self.retry = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 10_000_000_000)
                     guard let self, !Task.isCancelled, self.nowPlaying?.id == np.id else { return }
-                    self.load(self.nowPlaying)
+                    self.load(self.nowPlaying, again: true)
                 }
             } else if found == nil {
                 self.status = "No lyrics found for this song"
@@ -222,8 +231,17 @@ final class LyricsModel: ObservableObject {
     // MARK: Lock screen
 
     private func pushLive() {
-        guard AppSettings.liveActivity, Terms.accepted, let np = nowPlaying else {
+        guard AppSettings.liveActivity, Terms.accepted, nowPlaying != nil || recentlyPlaying else {
             Task { await live.end() }
+            return
+        }
+        guard let np = nowPlaying else {
+            // Between songs. iOS can't bring the lock-screen lyrics back while the phone is locked, so
+            // they stay up, waiting for the next one.
+            if !isForeground {
+                let wait = LyricsActivityAttributes.ContentState(title: "", artist: "", line: "♪", next: "", isPlaying: false, source: "")
+                Task { await live.show(wait, canStart: false) }
+            }
             return
         }
         let lines = lyrics?.lines ?? []
@@ -253,16 +271,14 @@ final class LyricsModel: ObservableObject {
     /// Runs while a song is playing (and up to 10 minutes after it's paused), only if the person
     /// wants the lock-screen lyrics to keep moving.
     private func updateKeepAlive() {
-        let recentlyPlaying = nowPlaying != nil && (pausedSince == nil || Date().timeIntervalSince(pausedSince!) < 600)
-        if AppSettings.keepAlive && AppSettings.liveActivity && recentlyPlaying && !youtube.isOpen {
-            // (YouTube Music plays inside the app, and its sound already keeps the app going.)
+        // Not for YouTube Music: it plays inside the app, so its own sound keeps the app going, and the
+        // silence would take away the lock screen's play and pause buttons.
+        if AppSettings.keepAlive && AppSettings.liveActivity && recentlyPlaying && lastSource != "YouTube Music" {
             keepAlive.start()
         } else {
             keepAlive.stop()
-            if nowPlaying == nil || (pausedSince.map { Date().timeIntervalSince($0) > 600 } ?? false) {
-                Task { await live.end() }
-            }
         }
+        if !recentlyPlaying { Task { await live.end() } }
     }
 
     // MARK: App and page
@@ -283,6 +299,9 @@ final class LyricsModel: ObservableObject {
         case .background:
             isForeground = false
             restoreBrightness()
+            #if DEBUG
+            Demo.lockedAt = Date()
+            #endif
         default:
             break
         }
@@ -311,9 +330,10 @@ final class LyricsModel: ObservableObject {
     func pageTouched() {
         guard savedBrightness != nil else { return }
         restoreBrightness()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            MainActor.assumeIsolated { self?.updateIdleTimer() }
-        }
+        dimAgain?.cancel() // count from the last touch
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.updateIdleTimer() } }
+        dimAgain = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
     }
 
     private func restoreBrightness() {

@@ -218,8 +218,11 @@ final class KeepAlive {
     }
 
     func stop() {
-        player?.stop()
+        guard let p = player else { return }
+        p.stop()
         player = nil
+        // Back to normal sound, so YouTube Music in the app gets the lock screen's play and pause buttons.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
     }
 
     /// One second of silent 8 kHz mono WAV.

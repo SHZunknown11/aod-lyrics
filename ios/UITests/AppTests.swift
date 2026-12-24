@@ -162,27 +162,7 @@ final class AppTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(3)
         shot("10-dynamic-island")
-        let lock = NSSelectorFromString("pressLockButton")
-        XCUIDevice.shared.perform(lock)
-        sleep(2)
-        XCUIDevice.shared.press(.home) // wakes to the lock screen
-        let allow = springboard.buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
-        for (i, wait) in [20, 45].enumerated() {
-            sleep(1)
-            XCUIDevice.shared.perform(lock)
-            sleep(UInt32(wait))
-            XCUIDevice.shared.press(.home)
-            sleep(2)
-            shot("1\(i + 1)-lock-screen")
-            XCTAssertFalse(springboard.icons["Safari"].isHittable, "Should be on the lock screen")
-            let lyric = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Placeholder line number'")).firstMatch
-            XCTAssertTrue(lyric.waitForExistence(timeout: 10), "No lyrics on the lock screen")
-            // Reading the screen takes seconds on a slow Mac: the line must be one the song was on meanwhile.
-            let before = clock(), shown = number(lyric.label), after = clock()
-            print("LOCKSCREEN shown \(shown) expected \(before) to \(after)")
-            XCTAssertTrue((before - 1...after + 1).contains(shown), "The lock screen isn't in time with the song")
-        }
+        checkLockScreen(clock, waits: [20, 45], shots: true)
     }
 
     /// Signed in to a pretend Spotify whose hour-long key has just run out: it must renew by itself.
@@ -268,6 +248,46 @@ final class AppTests: XCTestCase {
         acceptTerms()
         XCTAssertTrue(app.staticTexts["Can't reach the lyrics server. Trying again…"].waitForExistence(timeout: 20))
         shot("18-offline")
+    }
+
+    /// Locks the phone, waits, wakes it, and compares the lock screen with where the song is.
+    private func checkLockScreen(_ clock: () -> Int, waits: [Int], shots: Bool) {
+        let lock = NSSelectorFromString("pressLockButton")
+        XCUIDevice.shared.perform(lock)
+        sleep(2)
+        XCUIDevice.shared.press(.home) // wakes to the lock screen
+        let allow = springboard.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        for (i, wait) in waits.enumerated() {
+            sleep(1)
+            XCUIDevice.shared.perform(lock)
+            sleep(UInt32(wait))
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            if shots { shot("1\(i + 1)-lock-screen") }
+            XCTAssertFalse(springboard.icons["Safari"].isHittable, "Should be on the lock screen")
+            let lyric = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Placeholder line number'")).firstMatch
+            XCTAssertTrue(lyric.waitForExistence(timeout: 10), "No lyrics on the lock screen")
+            // Reading the screen takes seconds on a slow Mac: the line must be one the song was on meanwhile.
+            let before = clock(), shown = number(lyric.label), after = clock()
+            print("LOCKSCREEN shown \(shown) expected \(before) to \(after)")
+            XCTAssertTrue((before - 1...after + 1).contains(shown), "The lock screen isn't in time with the song")
+        }
+    }
+
+    /// The song disappears for 12 seconds while the phone is locked (an ad, a slow next song), after
+    /// the YouTube Music page has been opened once. The lock-screen lyrics must survive both.
+    func testDLockScreenSurvivesAGap() {
+        launch("gap")
+        acceptTerms()
+        let clock = startClock()
+        app.buttons["Settings"].tap()
+        app.buttons.matching(identifier: "Open YouTube Music").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        XCTAssertTrue(app.webViews.buttons["Play"].waitForExistence(timeout: 30))
+        app.buttons["backToLyrics"].tap()
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        checkLockScreen(clock, waits: [50], shots: false)
     }
 
     private func number(_ label: String) -> Int {

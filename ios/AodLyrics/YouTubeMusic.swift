@@ -15,6 +15,9 @@ final class YouTubeMusicSource: NSObject, ObservableObject, WKScriptMessageHandl
     @Published private(set) var isOpen = false
     @Published private(set) var problem: String?
     @Published private(set) var loading = false
+    /// A new song waiting to be sure of, and since when the page has had no song.
+    private var candidate: (song: NowPlaying, since: Date)?
+    private var emptySince: Date?
     #if DEBUG
     /// The page's last message, for the simulator tests.
     @Published private(set) var lastMessage = ""
@@ -83,18 +86,31 @@ final class YouTubeMusicSource: NSObject, ObservableObject, WKScriptMessageHandl
         #endif
         let title = o["title"] as? String ?? "", artist = o["artist"] as? String ?? ""
         guard !title.isEmpty else {
-            if nowPlaying != nil { nowPlaying = nil; onUpdate?() }
+            // Between two songs the page has none for a moment: only believe it after 4 seconds.
+            candidate = nil
+            if emptySince == nil { emptySince = Date() }
+            if let t = emptySince, Date().timeIntervalSince(t) > 4 { stopped() }
             return
         }
+        emptySince = nil
         func seconds(_ k: String) -> Double {
             let v = (o[k] as? NSNumber)?.doubleValue ?? 0
             return v.isFinite ? max(0, v) : 0
         }
         let np = NowPlaying(
-            id: "yt:\(title)|\(artist)", title: title, artist: artist, album: o["album"] as? String ?? "",
+            // With the length, so a video and the album version get their own lyrics.
+            id: "yt:\(title)|\(artist)|\(Int(seconds("dur").rounded()))", title: title, artist: artist, album: o["album"] as? String ?? "",
             durationMs: Int(seconds("dur") * 1000), positionMs: Int(seconds("pos") * 1000), positionAt: Date(),
             isPlaying: o["playing"] as? Bool ?? false, source: "YouTube Music")
-        if let old = nowPlaying, old.isSamePlayback(as: np, within: 500) { return }
+        if let old = nowPlaying, old.isSamePlayback(as: np, within: 500) { candidate = nil; return }
+        if nowPlaying?.id != np.id {
+            // While it changes songs, the page can show the new title with the old song's length, which
+            // would find (and save) the wrong lyrics. Take it once it has said the same for a second.
+            guard np.durationMs > 0 else { return }
+            guard let c = candidate, c.song.id == np.id else { candidate = (np, Date()); return }
+            guard Date().timeIntervalSince(c.since) > 0.9 else { return }
+        }
+        candidate = nil
         nowPlaying = np
         onUpdate?()
     }
