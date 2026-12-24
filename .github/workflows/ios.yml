@@ -32,7 +32,7 @@ jobs:
     if: ${{ !inputs.test }}
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Pick the newest Xcode
         run: |
@@ -79,7 +79,7 @@ jobs:
           zip -qry AodLyrics-iOS-unsigned.ipa Payload
           ls -la AodLyrics-iOS-unsigned.ipa
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: AodLyrics-iOS-unsigned
           path: ios/AodLyrics-iOS-unsigned.ipa
@@ -100,7 +100,7 @@ jobs:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Pick the newest Xcode
         run: |
@@ -144,7 +144,7 @@ jobs:
           mkdir -p shots
           xcrun xcresulttool export attachments --path result.xcresult --output-path shots
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: simulator-screenshots
