@@ -79,9 +79,9 @@ Cloudflare Worker with a Neon Postgres database). See [`backend/README.md`](back
 - **Diagnostics:** required to use the app (agreed on the terms screen). Crash reports and feature
   use, cleaned of anything personal on the phone and again on the server, buffered offline and sent
   in batches by Android's job scheduler.
-- **Location:** only if you allow it. It draws the roads on the directions map, and the phone's
-  precise position is sent to the developer's server while you're using the app, at most once every
-  nine hours (only the latest position is kept). Without the permission everything else still works.
+- **Location:** never sent to the developer. If you turn on directions and allow it, Android uses it
+  on the phone to draw the roads on the map (OpenStreetMap's server sees only which area to draw).
+  The iPhone app doesn't ask for it at all.
   The full list of what the server receives is in the terms (`Terms.kt`).
 - **Deleting your data:** Settings → "Request deletion of my data" files a request that an owner
   approves in the dashboard.

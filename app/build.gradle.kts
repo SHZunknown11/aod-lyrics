@@ -30,8 +30,8 @@ android {
     buildFeatures { buildConfig = true }
 
     // The same app for two places. "github" is the direct download with everything in it. "play" is
-    // for the Play Store, whose rules don't allow some of it: downloading its own updates, sending
-    // the location to the developer, YouTube's private lyrics API, and two special permissions.
+    // for the Play Store, whose rules don't allow some of it: downloading its own updates, YouTube's
+    // private lyrics API, and two special permissions.
     flavorDimensions += "store"
     productFlavors {
         create("github") {

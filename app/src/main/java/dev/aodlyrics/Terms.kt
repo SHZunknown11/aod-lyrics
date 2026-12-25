@@ -5,8 +5,8 @@ package dev.aodlyrics
  * the dashboard) whenever the text changes in a way people should agree to again.
  */
 object Terms {
-    const val VERSION = 5
-    const val EFFECTIVE = "7 December 2026"
+    const val VERSION = 6
+    const val EFFECTIVE = "25 December 2026"
     /** Contact email for the terms and problem reports. Empty until the developer provides one. */
     const val CONTACT = ""
 
@@ -40,15 +40,9 @@ object Terms {
             "Full-screen and show-over-lock-screen access lets the always-on lyrics page appear when the screen turns off. " +
             "An exemption from battery optimisation stops some phones from closing the app in the background, which would " +
             "otherwise stop the lyrics; the app is built to use very little battery either way. " +
-            (if (BuildConfig.PLAY)
-                "Location, if you allow it, is used only to draw the roads around you on the directions map while Google " +
-                "Maps is giving you directions; it is never sent to the developer. If you refuse location, the app still " +
-                "works without the map. "
-            else
-                "Location, if you allow it, is used " +
-                "for two things: to draw the roads around you on the directions map, and to send your precise location to the " +
-                "developer as described below. If you refuse location, the app still works without the map and no location " +
-                "is sent. ") +
+            "Location, if you allow it, is used only to draw the roads around you on the directions map while Google " +
+            "Maps is giving you directions; it is never sent to the developer. If you refuse location, the app still " +
+            "works without the map. " +
             "Internet access is used to download lyrics and map outlines and, as described " +
             "below, to talk to the developer's server.",
 
@@ -70,21 +64,12 @@ object Terms {
             "app's permissions are granted, whether battery optimisation is on for the app, and the choices you made on " +
             "this screen. Each time the app connects, the server also records the IP address it connected from and the " +
             "name of your internet provider. " +
-            (if (BuildConfig.PLAY)
-                "Your location is never sent. This data is collected so the developer can improve the app and plan " +
-                "further updates."
-            else
-                "If you allow the app to use your location, it also sends your phone's precise " +
-                "position — latitude and longitude, how accurate it is in metres, and altitude, direction and speed when you " +
-                "are moving — taken while you are using the app (when you open it, or when the lyrics page is on your screen), " +
-                "at most once every nine hours. The app does not take your location purely in the background or while the " +
-                "screen is off. This data is collected so the developer can improve the app and plan further updates. Only " +
-                "your most recent position is kept, replacing the last, and it is deleted with the rest of your install's " +
-                "data; you can stop it at any time by removing the app's location permission in your phone's settings."),
+            "Your location is never sent. This data is collected so the developer can improve the app and plan " +
+            "further updates.",
 
         "How this information is used" to
             "The server uses all of this to send your phone the right settings and updates, to protect the service from " +
-            "abuse, to understand where and on which phones the app is used, and to investigate problems. No song titles, " +
+            "abuse, to understand on which phones the app is used, and to investigate problems. No song titles, " +
             "artists, lyrics, contacts, messages, photos or account details are ever sent.",
 
         "Feedback and app crash reports" to

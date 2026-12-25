@@ -3,6 +3,15 @@
 All notable changes to AOD Lyrics. Versions follow [Semantic Versioning](https://semver.org):
 `MAJOR.MINOR.PATCH`. The version lives in `version.properties`.
 
+## [1.1.2] and iPhone 1.1.2 - 2026-12-25
+### Removed
+- Your location is no longer collected or sent to the developer. The server throws away what older
+  versions still send, and the dashboard doesn't show it any more.
+- The location question at the first start. Android asks only when you turn on directions, whose map
+  is drawn on the phone; the iPhone app doesn't use location at all.
+### Changed
+- The Terms & Privacy say so (Android version 6, iPhone version 3), so they're shown once more.
+
 ## iPhone 1.1.1 - 2026-12-24
 ### Fixed
 - An ad or a slow next song while the iPhone was locked removed the lyrics from the lock screen until

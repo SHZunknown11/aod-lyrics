@@ -57,7 +57,6 @@ final class LyricsModel: ObservableObject {
     @Published var showYouTube = false
     private let live = LiveLyrics()
     private let keepAlive = KeepAlive()
-    let location = LocationReporter()
 
     private var tick: DispatchWorkItem?
     private var poll: Timer?
@@ -92,7 +91,6 @@ final class LyricsModel: ObservableObject {
         apple.start(ask: false) { [weak self] ok in self?.appleMusicAllowed = ok }
         spotify.configure(clientID: AppSettings.spotifyClientID)
         spotify.start()
-        location.captureIfDue()
         Task { await Api.checkIn() }
         #if DEBUG
         if Demo.on { sourcesChanged() }
@@ -104,7 +102,6 @@ final class LyricsModel: ObservableObject {
 
     func termsAccepted() {
         start()
-        location.askPermission()
         Task { await Api.track("usage", ["first_run": true, "platform": "ios"]) }
     }
 
@@ -291,7 +288,6 @@ final class LyricsModel: ObservableObject {
                 spotify.configure(clientID: AppSettings.spotifyClientID)
                 spotify.start()
                 apple.start(ask: false) { [weak self] ok in self?.appleMusicAllowed = ok } // maybe just allowed in Settings
-                location.captureIfDue()
                 Task { await Api.checkIn() }
             }
             sync() // timers may have slept

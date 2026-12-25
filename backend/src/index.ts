@@ -84,10 +84,10 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
     await sql`
       INSERT INTO installs (install_id, app_version, app_version_code, os_version, sdk_int, kernel_version,
                             manufacturer, model, arch, timezone, locale, network_type, battery_optimized,
-                            consent_version, consent_at, consent_diagnostics, consent_location, consent_account, last_seen_at)
+                            consent_version, consent_at, consent_diagnostics, consent_account, last_seen_at)
       VALUES (${id}, ${s(b.app_version)}, ${i(b.app_version_code)}, ${s(b.os_version)}, ${i(b.sdk_int)}, ${s(b.kernel_version)},
               ${s(b.manufacturer)}, ${s(b.model)}, ${s(b.arch)}, ${s(b.timezone)}, ${s(b.locale)}, ${s(b.network_type)}, ${bn(b.battery_optimized)},
-              ${i(b.consent_version) ?? 0}, ${b.consent_version ? new Date().toISOString() : null}, ${bl(b.consent_diagnostics)}, ${bl(b.consent_location)}, ${bl(b.consent_account)}, now())
+              ${i(b.consent_version) ?? 0}, ${b.consent_version ? new Date().toISOString() : null}, ${bl(b.consent_diagnostics)}, ${bl(b.consent_account)}, now())
       ON CONFLICT (install_id) DO UPDATE SET
         app_version = EXCLUDED.app_version, app_version_code = EXCLUDED.app_version_code,
         os_version = EXCLUDED.os_version, sdk_int = EXCLUDED.sdk_int, kernel_version = EXCLUDED.kernel_version,
@@ -125,7 +125,7 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
   if (path === "/v1/consent" && method === "POST") {
     const b = await readJson(request);
     await sql`UPDATE installs SET consent_version = ${i(b.consent_version) ?? 0}, consent_at = now(),
-      consent_diagnostics = ${bl(b.diagnostics)}, consent_location = ${bl(b.location)}, consent_account = ${bl(b.account)}
+      consent_diagnostics = ${bl(b.diagnostics)}, consent_account = ${bl(b.account)}
       WHERE install_id = ${id}`;
     return json({ ok: true });
   }
@@ -156,20 +156,9 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
     return json({ ok: true, status: "pending", request_id: r[0].id });
   }
 
-  // Precise location: sent by the app only with the location permission, only while it is open
-  // on screen, at most hourly. Only the latest position is kept (disclosed in the terms).
-  if (path === "/v1/location" && method === "POST") {
-    const b = await readJson(request);
-    const f = (v: any, lo: number, hi: number) => { const n = Number(v); return v == null || !Number.isFinite(n) || n < lo || n > hi ? null : n; };
-    const lat = f(b.latitude, -90, 90), lon = f(b.longitude, -180, 180);
-    if (lat == null || lon == null) return err(400, "latitude and longitude required");
-    const at = typeof b.timestamp === "string" && !isNaN(Date.parse(b.timestamp)) ? new Date(b.timestamp).toISOString() : new Date().toISOString();
-    await sql`UPDATE installs SET gps_lat = ${lat}, gps_lon = ${lon}, gps_accuracy_m = ${f(b.accuracy_m, 0, 1e6)},
-      gps_altitude = ${f(b.altitude, -1000, 20000)}, gps_altitude_accuracy = ${f(b.altitude_accuracy, 0, 1e5)},
-      gps_heading = ${f(b.heading, 0, 360)}, gps_speed = ${f(b.speed, 0, 400)}, gps_provider = ${s(b.provider)},
-      gps_at = ${at}, gps_received_at = now() WHERE install_id = ${id}`;
-    return json({ ok: true });
-  }
+  // Location is no longer collected. Versions up to 1.1.1 still send it: thank them, so they don't
+  // keep trying, and throw it away without reading it.
+  if (path === "/v1/location" && method === "POST") return json({ ok: true });
 
   if (path === "/v1/crash" && method === "POST") {
     const b = await readJson(request);

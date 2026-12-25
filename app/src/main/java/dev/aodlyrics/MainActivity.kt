@@ -157,24 +157,7 @@ class MainActivity : Activity() {
         if (Prefs.consentAt <= 0 || System.currentTimeMillis() - Prefs.consentAt > 60_000) return
         val perms = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) perms += Manifest.permission.POST_NOTIFICATIONS
-        // The Play Store version only wants the location for the directions map: asked when that's turned on.
-        if (!BuildConfig.PLAY && !PreciseLocation.permitted(this)) {
-            perms += Manifest.permission.ACCESS_FINE_LOCATION
-            perms += Manifest.permission.ACCESS_COARSE_LOCATION
-        }
-        if (perms.isEmpty()) return
-        if (Manifest.permission.ACCESS_FINE_LOCATION in perms) {
-            // Say why before Android's own location prompt appears.
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Location")
-                .setMessage("Location draws the map for directions. As explained in the terms, the app also " +
-                    "sends your precise location to the developer while you are using it (when you open the app " +
-                    "or the lyrics page is showing), at most once every 9 hours. You can refuse; the app still " +
-                    "works without the map.")
-                .setPositiveButton("Continue") { _, _ -> requestPermissions(perms.toTypedArray(), 1) }
-                .setCancelable(false)
-                .show()
-        } else requestPermissions(perms.toTypedArray(), 1)
+        if (perms.isNotEmpty()) requestPermissions(perms.toTypedArray(), 1)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -198,10 +181,6 @@ class MainActivity : Activity() {
             LyricsListenerService.engine?.setRepeatOne()
             i?.removeExtra("repeat_one")
         }
-        if (i?.getBooleanExtra("ask_location", false) == true) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 7)
-            i.removeExtra("ask_location")
-        }
         if (i?.getBooleanExtra("play", false) == true) {
             LyricsListenerService.engine?.controller?.transportControls?.play()
             i?.removeExtra("play")
@@ -222,7 +201,6 @@ class MainActivity : Activity() {
         renderState()
         refreshNotices()
         handler.post(ticker)
-        PreciseLocation.captureIfDue(this)
     }
 
     override fun onPause() {
@@ -548,7 +526,7 @@ class MainActivity : Activity() {
         if (!hasLocation()) dir.addView(button("Allow location for the map") { askMapLocation() })
         dir.addView(label(
             "The map uses the location Google Maps is already getting, so it never turns on GPS by " +
-                "itself. Road shapes come from OpenStreetMap, about once per kilometre.",
+                "itself. Your location stays on this phone. Road shapes come from OpenStreetMap, about once per kilometre.",
             12f, DIM
         ).apply { setPadding(0, dp(8), 0, 0) })
         col.addView(dir)
@@ -1023,7 +1001,6 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7 && hasLocation()) PreciseLocation.captureIfDue(this)
         updateSetup()
     }
 

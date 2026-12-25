@@ -65,7 +65,6 @@ object Api {
             put("install_id", Prefs.installId)
             put("consent_version", Prefs.consentVersion)
             put("consent_diagnostics", Prefs.diagnosticsOptIn)
-            put("consent_location", hasLocation(context))
             put("consent_account", false)
         }, auth = false) ?: return false
         val token = res.optString("device_token")
@@ -100,16 +99,11 @@ object Api {
         val res = call("/v1/consent", "POST", JSONObject().apply {
             put("consent_version", Prefs.consentVersion)
             put("diagnostics", Prefs.diagnosticsOptIn)
-            put("location", !BuildConfig.PLAY && hasLocation(context))
             put("account", false)
         }) ?: return false
         if (res.optBoolean("ok")) Prefs.consentDirty = false
         return res.optBoolean("ok")
     }
-
-    /** Sends the latest precise location fix (taken only while the app is open, with permission). */
-    fun sendLocation(fix: JSONObject): Boolean =
-        call("/v1/location", "POST", fix)?.optBoolean("ok") == true
 
     fun sendTelemetry(events: List<JSONObject>): Boolean =
         call("/v1/telemetry", "POST", JSONObject().put("events", org.json.JSONArray(events)))?.optBoolean("ok") == true
@@ -192,7 +186,4 @@ object Api {
         }
     }.getOrDefault("unknown")
 
-    private fun hasLocation(context: Context) =
-        context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
 }

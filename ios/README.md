@@ -17,8 +17,8 @@ iPhones don't let apps draw over the lock screen or read other apps' notificatio
 - To keep the lock-screen lyrics moving while the phone is locked, the app stays running by
   playing silence mixed with your music (Settings → "Keep them moving while the iPhone is locked").
 
-The same Terms & Privacy (with the required feedback and crash-report box), server, dashboard,
-deletion requests and location (while the app is open, at most every 9 hours) as Android.
+The same Terms & Privacy (with the required feedback and crash-report box), server, dashboard and
+deletion requests as Android. The app never uses your location.
 
 ## Spotify setup (once)
 
@@ -60,7 +60,7 @@ Pick your team under Signing for both targets (AodLyrics and AodLyricsWidget) an
 | `AodLyrics/SpotifyAPI.swift` | Spotify sign-in and "what's playing" |
 | `AodLyrics/YouTubeMusic.swift` | The YouTube Music page and reading its song |
 | `AodLyrics/Lrclib.swift`, `Lyrics.swift` | LRCLIB lookup, LRC parsing, title cleaning, cache |
-| `AodLyrics/Server.swift` | Developer server, location, background keep-alive, Live Activity |
+| `AodLyrics/Server.swift` | Developer server, background keep-alive, Live Activity |
 | `AodLyricsWidget/LyricsLiveActivity.swift` | Lock screen, always-on display, Dynamic Island |
 
 ## Tests in the simulator

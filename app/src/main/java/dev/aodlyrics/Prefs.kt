@@ -22,6 +22,10 @@ object Prefs {
                     .putBoolean("v8_defaults", true)
                     .apply()
             }
+            // Up to 1.1.1 a position could be waiting here to be sent. The app no longer collects it.
+            if (sp.contains("pending_location") || sp.contains("location_at")) {
+                sp.edit().remove("pending_location").remove("location_at").apply()
+            }
         }
     }
 
@@ -150,15 +154,6 @@ object Prefs {
     var registeredCode: Int
         get() = sp.getInt("registered_code", 0)
         set(v) = sp.edit().putInt("registered_code", v).apply()
-
-    /** When the last precise location fix was taken, and a fix still to be sent (JSON). */
-    var lastLocationAt: Long
-        get() = sp.getLong("location_at", 0L)
-        set(v) = sp.edit().putLong("location_at", v).apply()
-
-    var pendingLocation: String
-        get() = sp.getString("pending_location", "") ?: ""
-        set(v) = sp.edit().putString("pending_location", v).apply()
 
     /** Turn the phone's own AOD off while music plays (needs a one-time USB grant). */
     var aodOffWhilePlaying: Boolean

@@ -13,7 +13,6 @@ CREATE TABLE installs (
   cohort smallint NOT NULL DEFAULT 0,
   consent_version integer NOT NULL DEFAULT 0, consent_at timestamptz,
   consent_diagnostics boolean NOT NULL DEFAULT false,
-  consent_location boolean NOT NULL DEFAULT false,
   consent_account boolean NOT NULL DEFAULT false,
   battery_optimized boolean, network_type text,
   last_config_version integer, blocked boolean NOT NULL DEFAULT false, deleted_at timestamptz);
@@ -85,10 +84,12 @@ ALTER TABLE installs ADD COLUMN IF NOT EXISTS ip text, ADD COLUMN IF NOT EXISTS 
   ADD COLUMN IF NOT EXISTS ip_lon double precision, ADD COLUMN IF NOT EXISTS ip_updated_at timestamptz,
   ADD COLUMN IF NOT EXISTS device_extra jsonb NOT NULL DEFAULT '{}'::jsonb;
 
--- v5: precise location (latest fix only) replaces IP-based location.
-ALTER TABLE installs ADD COLUMN IF NOT EXISTS gps_lat double precision, ADD COLUMN IF NOT EXISTS gps_lon double precision,
-  ADD COLUMN IF NOT EXISTS gps_accuracy_m double precision, ADD COLUMN IF NOT EXISTS gps_altitude double precision,
-  ADD COLUMN IF NOT EXISTS gps_altitude_accuracy double precision, ADD COLUMN IF NOT EXISTS gps_heading double precision,
-  ADD COLUMN IF NOT EXISTS gps_speed double precision, ADD COLUMN IF NOT EXISTS gps_provider text,
-  ADD COLUMN IF NOT EXISTS gps_at timestamptz, ADD COLUMN IF NOT EXISTS gps_received_at timestamptz;
+-- v5: the IP-based location isn't kept.
 UPDATE installs SET ip_country = NULL, ip_region = NULL, ip_city = NULL, ip_postal = NULL, ip_lat = NULL, ip_lon = NULL;
+
+-- v6: location is no longer collected. Deletes every stored position for good. Deploy the Worker first:
+-- the one before this still writes to these columns.
+ALTER TABLE installs DROP COLUMN IF EXISTS gps_lat, DROP COLUMN IF EXISTS gps_lon,
+  DROP COLUMN IF EXISTS gps_accuracy_m, DROP COLUMN IF EXISTS gps_altitude, DROP COLUMN IF EXISTS gps_altitude_accuracy,
+  DROP COLUMN IF EXISTS gps_heading, DROP COLUMN IF EXISTS gps_speed, DROP COLUMN IF EXISTS gps_provider,
+  DROP COLUMN IF EXISTS gps_at, DROP COLUMN IF EXISTS gps_received_at, DROP COLUMN IF EXISTS consent_location;

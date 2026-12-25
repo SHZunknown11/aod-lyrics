@@ -30,16 +30,11 @@ object Permissions {
     fun batteryExempt(c: Context) =
         c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
 
-    fun maps(c: Context) =
-        c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
     /** Granted / not granted only — never anything the permission gives access to. */
     fun snapshot(c: Context): JSONObject = JSONObject().apply {
         put("notifications", notifications(c))
         put("notification_access", notificationAccess(c))
         put("full_screen", fullScreen(c))
         put("battery_exempt", batteryExempt(c))
-        put("maps_permission", maps(c))
     }
 }

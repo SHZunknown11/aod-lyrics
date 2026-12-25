@@ -25,8 +25,7 @@ final class AppTests: XCTestCase {
         for _ in 0..<40 where !agree.isEnabled { app.scrollViews.firstMatch.swipeUp(velocity: .fast) }
         XCTAssertTrue(agree.isEnabled, "Agree should unlock at the end of the terms")
         agree.tap()
-        let allow = springboard.alerts.buttons["Allow Once"]
-        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        XCTAssertFalse(springboard.alerts.firstMatch.waitForExistence(timeout: 3), "Nothing to allow at the start, and no location question")
     }
 
     private var line: XCUIElement { app.staticTexts["currentLine"] }

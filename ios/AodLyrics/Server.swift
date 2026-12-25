@@ -1,10 +1,9 @@
 import ActivityKit
 import AVFoundation
-import CoreLocation
 import Foundation
 import UIKit
 
-/// The developer's server, the same one the Android app uses (installs, reports, location,
+/// The developer's server, the same one the Android app uses (installs, reports,
 /// deletion requests all show in the same dashboard).
 enum Api {
     static let base = "https://aodlyrics-backend.mochi-kitchen.workers.dev"
@@ -95,26 +94,12 @@ enum Api {
         body["install_id"] = installId
         body["consent_version"] = Terms.version
         body["consent_diagnostics"] = true
-        body["consent_location"] = CLLocationManager().authorizationStatus == .authorizedWhenInUse
         body["consent_account"] = false
         guard let res = await call("/v1/register", body: body, auth: false),
               let t = res["device_token"] as? String, !t.isEmpty else { return }
         token = t
         d.set(Date().timeIntervalSince1970, forKey: "registered_at")
         d.set(appBuild, forKey: "registered_build")
-    }
-
-    static func send(location l: CLLocation) async -> Bool {
-        await checkIn()
-        let iso = ISO8601DateFormatter().string(from: l.timestamp)
-        var body: [String: Any] = [
-            "latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude,
-            "accuracy_m": l.horizontalAccuracy, "timestamp": iso, "provider": "ios",
-        ]
-        if l.verticalAccuracy >= 0 { body["altitude"] = l.altitude; body["altitude_accuracy"] = l.verticalAccuracy }
-        if l.course >= 0 && l.speed > 0.5 { body["heading"] = l.course }
-        if l.speed >= 0 { body["speed"] = l.speed }
-        return (await call("/v1/location", body: body))?["ok"] as? Bool == true
     }
 
     /// A problem report the person writes themselves.
@@ -139,45 +124,6 @@ enum Api {
         let ev: [String: Any] = ["at": ISO8601DateFormatter().string(from: Date()), "kind": kind,
                                  "app_version": appVersion + " (iOS)", "payload": payload]
         await call("/v1/telemetry", body: ["events": [ev]])
-    }
-}
-
-/// The phone's precise position, only while the app is open and at most every 9 hours, and only
-/// with the location permission (disclosed in the terms).
-final class LocationReporter: NSObject, CLLocationManagerDelegate {
-    private let manager = CLLocationManager()
-    private var busy = false
-    private static let interval: TimeInterval = 9 * 3600
-
-    override init() {
-        super.init()
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBest
-    }
-
-    func askPermission() {
-        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
-    }
-
-    func captureIfDue() {
-        guard Terms.accepted, !busy, manager.authorizationStatus == .authorizedWhenInUse else { return }
-        let last = UserDefaults.standard.double(forKey: "location_at")
-        guard Date().timeIntervalSince1970 - last >= Self.interval else { return }
-        busy = true
-        manager.requestLocation()
-    }
-
-    func locationManagerDidChangeAuthorization(_ m: CLLocationManager) { captureIfDue() }
-
-    func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        busy = false
-        guard let l = locations.last else { return }
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "location_at")
-        Task { _ = await Api.send(location: l) }
-    }
-
-    func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
-        busy = false // tried again next time the app is opened
     }
 }
 

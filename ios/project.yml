@@ -7,8 +7,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "1.1.1"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "1.1.2"
+    CURRENT_PROJECT_VERSION: "6"
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1"
@@ -39,7 +39,6 @@ targets:
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
         NSAppleMusicUsageDescription: "AOD Lyrics reads which song Apple Music is playing, and where it is in the song, to show its lyrics in time."
-        NSLocationWhenInUseUsageDescription: "Your location is sent to the developer while you use the app, at most every 9 hours, as explained in the Terms and Privacy Policy. The app works without it."
         LSApplicationQueriesSchemes: [spotify]
         ITSAppUsesNonExemptEncryption: false
     settings:
