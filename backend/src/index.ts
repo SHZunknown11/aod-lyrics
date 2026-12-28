@@ -94,8 +94,7 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
         manufacturer = EXCLUDED.manufacturer, model = EXCLUDED.model, arch = EXCLUDED.arch,
         timezone = EXCLUDED.timezone, locale = EXCLUDED.locale, network_type = EXCLUDED.network_type,
         battery_optimized = EXCLUDED.battery_optimized, last_seen_at = now()`;
-    const extra = b.extra && typeof b.extra === "object" ? JSON.stringify(b.extra).slice(0, 4000) : "{}";
-    await sql`UPDATE installs SET device_extra = ${extra}::jsonb WHERE install_id = ${id}`;
+    await sql`UPDATE installs SET device_extra = ${deviceExtra(b.extra)}::jsonb WHERE install_id = ${id}`;
     await saveNetwork(sql, id, request);
     const token = await deviceToken(env, id);
     return json({ ok: true, device_token: token });
@@ -172,10 +171,13 @@ async function clientApi(request: Request, env: Env, url: URL, path: string): Pr
   return err(404, "not_found");
 }
 
+// Every change of a rollout adds a row to deployments, so only a release's newest row counts:
+// an older one would keep offering a release whose rollout was lowered or stopped.
 async function updateFor(sql: SQL, installId: string, currentCode: number) {
   const dep = (await sql`
     SELECT r.version_name, r.version_code, r.apk_url, r.mandatory, d.rollout_percent, d.min_supported_version_code
-    FROM deployments d JOIN app_releases r ON r.id = d.release_id
+    FROM app_releases r JOIN LATERAL (
+      SELECT * FROM deployments WHERE release_id = r.id ORDER BY id DESC LIMIT 1) d ON true
     WHERE d.status='published' ORDER BY r.version_code DESC LIMIT 1`)[0];
   if (!dep) return { update_available: false };
   const minPolicy = (await sql`SELECT value FROM settings WHERE key='version_policy'`)[0]?.value ?? {};
@@ -336,11 +338,13 @@ async function adminApi(request: Request, env: Env, url: URL, path: string): Pro
 
   if (p === "/releases" && method === "GET") {
     return json({ releases: await sql`SELECT r.*, d.status AS deploy_status, d.rollout_percent FROM app_releases r
-      LEFT JOIN deployments d ON d.release_id = r.id ORDER BY r.version_code DESC` });
+      LEFT JOIN LATERAL (SELECT * FROM deployments WHERE release_id = r.id ORDER BY id DESC LIMIT 1) d ON true
+      ORDER BY r.version_code DESC` });
   }
   if (p === "/releases" && method === "POST") {
     if (!roleAtLeast(me.role, "editor")) return err(403, "editor role required");
     const b = await readJson(request);
+    if (!VERSION_NAME.test(b.version_name ?? "")) return err(400, "version_name must be a plain version, like 1.2.3");
     if (!/^https:\/\//.test(b.apk_url ?? "")) return err(400, "apk_url must be https");
     await sql`INSERT INTO app_releases(version_name, version_code, min_sdk, apk_url, apk_sha256, signing_cert_sha256, notes, mandatory)
       VALUES (${b.version_name}, ${i(b.version_code)}, ${i(b.min_sdk) ?? 26}, ${b.apk_url}, ${s(b.apk_sha256)}, ${s(b.signing_cert_sha256)}, ${s(b.notes)}, ${bl(b.mandatory)})
@@ -373,9 +377,20 @@ async function adminApi(request: Request, env: Env, url: URL, path: string): Pro
     if (me.role !== "owner") return err(403, "owner role required");
     const b = await readJson(request);
     if (!ROLES.includes(b.role)) return err(400, "bad role");
-    await sql`INSERT INTO admin_users(email, password_hash, role) VALUES (${String(b.email).toLowerCase()}, ${await hashPassword(String(b.password))}, ${b.role})
-      ON CONFLICT (email) DO UPDATE SET role = EXCLUDED.role, active = true`;
-    await audit(sql, me, "user.add", b.email, { role: b.role }, request);
+    const email = String(b.email ?? "").toLowerCase();
+    if (!email) return err(400, "email required");
+    const password = String(b.password ?? "");
+    const known = (await sql`SELECT id FROM admin_users WHERE email = ${email}`)[0];
+    if (!known && !password) return err(400, "password required for a new administrator");
+    if (password) {
+      await sql`INSERT INTO admin_users(email, password_hash, role) VALUES (${email}, ${await hashPassword(password)}, ${b.role})
+        ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, active = true`;
+      // A new password ends the sessions opened with the old one.
+      if (known) await sql`DELETE FROM admin_sessions WHERE admin_id = ${known.id}`;
+    } else {
+      await sql`UPDATE admin_users SET role = ${b.role}, active = true WHERE id = ${known.id}`;
+    }
+    await audit(sql, me, known ? "user.update" : "user.add", email, { role: b.role, password_changed: !!password }, request);
     return json({ ok: true });
   }
 
@@ -512,6 +527,20 @@ function ts(v: any): string | null { if (!v) return null; const d = new Date(v);
 function clip(v: any, n: number): string | null { return v == null ? null : String(v).slice(0, n); }
 function asUuid(v: any): string | null {
   return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : null;
+}
+const VERSION_NAME = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,39}$/;
+/** The extra device facts as JSON of at most 4000 characters: facts that don't fit are left out whole. */
+function deviceExtra(v: any): string {
+  const kept: Record<string, unknown> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return "{}";
+  let size = 2;
+  for (const [k, value] of Object.entries(v)) {
+    const n = JSON.stringify({ [k]: value }).length;
+    if (size + n > 4000) continue;
+    kept[k] = value;
+    size += n;
+  }
+  return JSON.stringify(kept);
 }
 function firstFrames(stack: any): string {
   return String(stack ?? "").split("\n").slice(0, 3).join("\n");

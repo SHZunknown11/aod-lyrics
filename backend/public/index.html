@@ -44,7 +44,9 @@ const API = "/admin/api";
 let token = localStorage.getItem("aod_admin_token") || "";
 let me = null, tab = "overview";
 
-function h(s){ return (s==null?"":String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+// Devices choose what they send, so a value can be any JSON, not only text.
+function str(v){ return v==null ? "" : typeof v==="object" ? JSON.stringify(v) : String(v); }
+function h(s){ return str(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function el(){ return document.getElementById("app"); }
 async function api(path, opts={}){
   const r = await fetch(API+path, { ...opts, headers:{ "content-type":"application/json", ...(token?{authorization:"Bearer "+token}:{}), ...(opts.headers||{}) }});
@@ -85,16 +87,16 @@ function M(html){ document.getElementById("main").innerHTML = html; }
 
 async function loadTab(){
   try{
-    if (tab==="overview") return overview();
-    if (tab==="installs") return installs();
-    if (tab==="crashes") return crashes();
-    if (tab==="deletions") return deletions();
-    if (tab==="flags") return flags();
-    if (tab==="settings") return settings();
-    if (tab==="config") return config();
-    if (tab==="releases") return releases();
-    if (tab==="users") return users();
-    if (tab==="audit") return audit();
+    if (tab==="overview") return await overview();
+    if (tab==="installs") return await installs();
+    if (tab==="crashes") return await crashes();
+    if (tab==="deletions") return await deletions();
+    if (tab==="flags") return await flags();
+    if (tab==="settings") return await settings();
+    if (tab==="config") return await config();
+    if (tab==="releases") return await releases();
+    if (tab==="users") return await users();
+    if (tab==="audit") return await audit();
   }catch(e){ M(`<div class="card err">${h(e.message)}</div>`); }
 }
 
@@ -142,7 +144,7 @@ const INSTALL_COLS = [
   ["Storage", (r,x)=>x.storage_total_gb!=null?`${h(x.storage_free_gb)} / ${h(x.storage_total_gb)} GB free`:tx(null)],
   ["Screen", (r,x)=>tx(x.screen)], ["Battery", (r,x)=>x.battery_percent!=null?`${h(x.battery_percent)}%${x.charging?" ⚡":""}`:tx(null)],
   ["Uptime", (r,x)=>x.uptime_hours!=null?h(x.uptime_hours)+" h":tx(null)],
-  ["Carrier", (r,x)=>tx(x.carrier)], ["SIM country", (r,x)=>tx((x.sim_country||"").toUpperCase())], ["Network", r=>tx(r.network_type)],
+  ["Carrier", (r,x)=>tx(x.carrier)], ["SIM country", (r,x)=>tx(str(x.sim_country).toUpperCase())], ["Network", r=>tx(r.network_type)],
   ["IP", r=>`<code>${tx(r.ip)}</code>`], ["Provider", r=>tx(r.ip_isp)+(r.ip_asn?` <span class="muted">AS${h(r.ip_asn)}</span>`:"")],
   ["Timezone", r=>tx(r.timezone)], ["Language", r=>tx(r.locale)],
   ["Notif. access", (r,x)=>yn(x.permissions?.notification_access)], ["Notifications", (r,x)=>yn(x.permissions?.notifications)],
@@ -226,13 +228,13 @@ async function releases(){
   M(`<div class="card"><b>Releases &amp; staged rollout</b>
   <table><tr><th>Version</th><th>Code</th><th>Min SDK</th><th>Deploy</th><th>Rollout</th><th>APK</th></tr>
   ${d.releases.map(r=>`<tr><td>${h(r.version_name)}${r.mandatory?' <span class="pill">forced</span>':''}</td><td>${r.version_code}</td><td>${r.min_sdk}</td><td>${h(r.deploy_status||"—")}</td>
-    <td><div class="row"><input type="number" min="0" max="100" value="${r.rollout_percent??0}" id="pct_${r.version_name}" style="width:70px"/><button class="ghost" onclick="deploy('${r.version_name}')">Set</button></div></td>
+    <td><div class="row"><input type="number" min="0" max="100" value="${r.rollout_percent??0}" style="width:70px"/><button class="ghost" data-version="${h(r.version_name)}" onclick="deploy(this)">Set</button></div></td>
     <td><a href="${h(r.apk_url)}" target="_blank">apk</a></td></tr>`).join("")}
   </table>
   <div class="muted" style="font-size:13px;margin-top:8px">Rollout % controls how many installs are offered each version (staged deployment). CI adds new releases automatically on each tag.</div>
   </div>`);
 }
-async function deploy(v){ const pct=+document.getElementById("pct_"+v).value; await api("/deploy",{method:"POST",body:JSON.stringify({version_name:v,rollout_percent:pct,status:"published"})}); toast(v+" → "+pct+"%"); loadTab(); }
+async function deploy(btn){ const v=btn.dataset.version, pct=+btn.previousElementSibling.value; await api("/deploy",{method:"POST",body:JSON.stringify({version_name:v,rollout_percent:pct,status:"published"})}); toast(v+" → "+pct+"%"); loadTab(); }
 
 async function users(){
   if (me.role!=="owner"){ M(`<div class="card muted">Only an owner can manage administrators.</div>`); return; }
